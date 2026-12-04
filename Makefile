@@ -23,14 +23,14 @@ else
 endif
 
 .DEFAULT_GOAL := all
-.PHONY: all run clean mproper cleanwin mproperwin list
+.PHONY: all run clean mproper cleanwin mproperwin list help
 
-# Ne jamais rechercher les sources ni lire les .d pour un nettoyage seul.
+# Ne pas rechercher les sources ni lire les .d pour les commandes utilitaires seules.
 # Une commande comme 'make clean all' conserve la recherche des sources.
-CLEAN_GOALS := clean mproper cleanwin mproperwin
+NO_SCAN_GOALS := clean mproper cleanwin mproperwin help
 NEED_SCAN := yes
 ifneq ($(strip $(MAKECMDGOALS)),)
-ifeq ($(strip $(filter-out $(CLEAN_GOALS),$(MAKECMDGOALS))),)
+ifeq ($(strip $(filter-out $(NO_SCAN_GOALS),$(MAKECMDGOALS))),)
     NEED_SCAN := no
 endif
 endif
@@ -66,18 +66,18 @@ $(EXEC): $(OBJ)
 # Suppression recursive des objets et dependances, meme orphelins.
 clean:
 ifeq ($(OS),Windows_NT)
-	@$(PS) "$$ErrorActionPreference='Stop'; Get-ChildItem -LiteralPath . -Recurse -File | ForEach-Object { if ($$_.Extension -in '.o','.d') { Remove-Item -LiteralPath $$_.FullName -Force } }"
+	@$(PS) "$$ErrorActionPreference='Stop'; Get-ChildItem -LiteralPath . -Recurse -File | ForEach-Object { if ($$_.Extension -in '.o','.d' -and $$_.FullName.Substring((Get-Location).Path.TrimEnd([char]92).Length+1).Replace([char]92,[char]47) -notmatch '(^|/)\.[^/]+/') { Remove-Item -LiteralPath $$_.FullName -Force } }"
 else
-	@find . -type d -name '.*' ! -name . -prune -o -type f \( -name '*.o' -o -name '*.d' \) -exec rm -f -- {} +
+	@find . -type d -name '.*' ! -name . -prune -o -type f \( -iname '*.o' -o -iname '*.d' \) -exec rm -f -- {} +
 endif
 	@echo Nettoyage termine.
 
-# Nettoyage complet, y compris les executables des deux systemes.
+# Nettoyage complet et recursif, y compris les executables des deux systemes.
 mproper: clean
 ifeq ($(OS),Windows_NT)
-	@$(PS) "$$ErrorActionPreference='Stop'; foreach ($$f in 'main.exe','main.out') { if (Test-Path -LiteralPath $$f -PathType Leaf) { Remove-Item -LiteralPath $$f -Force } }"
+	@$(PS) "$$ErrorActionPreference='Stop'; Get-ChildItem -LiteralPath . -Recurse -File | ForEach-Object { if ($$_.Extension -in '.out','.exe' -and $$_.FullName.Substring((Get-Location).Path.TrimEnd([char]92).Length+1).Replace([char]92,[char]47) -notmatch '(^|/)\.[^/]+/') { Remove-Item -LiteralPath $$_.FullName -Force } }"
 else
-	@rm -f -- main.exe main.out
+	@find . -type d -name '.*' ! -name . -prune -o -type f \( -iname '*.out' -o -iname '*.exe' \) -exec rm -f -- {} +
 endif
 	@echo Nettoyage complet termine.
 
@@ -90,6 +90,37 @@ ifeq ($(OS),Windows_NT)
 else
 	./$(EXEC)
 endif
+
+# Aide disponible sans compilation ni recherche des sources.
+ifeq ($(OS),Windows_NT)
+    HELP_LINE = echo $(1)
+else
+    HELP_LINE = printf '%s\n' '$(1)'
+endif
+help:
+	@$(call HELP_LINE,============================================================)
+	@$(call HELP_LINE,                  AIDE DU MAKEFILE)
+	@$(call HELP_LINE,============================================================)
+	@$(call HELP_LINE,Commandes disponibles :)
+	@$(call HELP_LINE,  make             Compile le projet)
+	@$(call HELP_LINE,  make all         Identique a make)
+	@$(call HELP_LINE,  make run         Compile puis lance le programme)
+	@$(call HELP_LINE,  make -j4         Compile avec 4 taches en parallele)
+	@$(call HELP_LINE,  make list        Affiche les sources C et les headers et includes)
+	@$(call HELP_LINE,  make clean       Supprime les fichiers .o et .d recursivement)
+	@$(call HELP_LINE,  make mproper     Supprime aussi tous les .out et .exe recursivement)
+	@$(call HELP_LINE,  make cleanwin    Alias de make clean)
+	@$(call HELP_LINE,  make mproperwin  Alias de make mproper)
+	@$(call HELP_LINE,  make help        Affiche cette aide)
+	@$(call HELP_LINE,============================================================)
+	@$(call HELP_LINE,Options :)
+	@$(call HELP_LINE,  make EXCLUDE_DIRS=Old    Exclut Old de la compilation)
+	@$(call HELP_LINE,  make CC=gcc              Choisit le compilateur)
+	@$(call HELP_LINE,  make CFLAGS="-Wall -O2"  Choisit les options de compilation)
+	@$(call HELP_LINE,  make LIBS="-lm"          Choisit les bibliotheques a lier)
+	@$(call HELP_LINE,============================================================)
+	@$(call HELP_LINE,Executable actuel : $(EXEC))
+	@$(call HELP_LINE,Attention : mproper supprime aussi les executables des sous-dossiers.)
 
 # Afficher les fichiers detectes sans compiler.
 list:

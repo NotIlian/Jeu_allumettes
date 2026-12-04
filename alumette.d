@@ -1,1 +1,0 @@
-alumette.o: alumette.c

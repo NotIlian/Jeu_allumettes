@@ -1,73 +1,102 @@
 # Compilateur et options
-# --------------------------
-CC = gcc                 # Le compilateur C à utiliser (ici GCC)
-CFLAGS = -Wall -MMD      # Options de compilation : -Wall active tous les avertissements, -MMD génère automatiquement un fichier .d pour les dépendances des fichiers .h
-LIBS =         # Bibliothèques à lier (ici X11 pour l'affichage graphique)
+CC = gcc
+CFLAGS = -Wall
+CPPFLAGS ?=
+LDFLAGS ?=
+LIBSDIR ?=
+DEPFLAGS = -MMD -MP
 
-LIBSDIR =                # Répertoires supplémentaires pour les bibliothèques (vide ici)
+# Dossiers a exclure, relativement a la racine (exemple : Old tests)
+EXCLUDE_DIRS ?=
 
-# Fichiers du projet
-SRC = $(wildcard *.c)    # Liste de tous les fichiers source .c du dossier courant
-OBJ = $(SRC:.c=.o)       # Liste des fichiers objets correspondants aux .c
-DEP = $(OBJ:.o=.d)       # Fichiers de dépendances générés automatiquement
-
-# Nom de l’exécutable selon l’OS et insertion des bibliotheque différentes
+# Detection automatique du systeme
 ifeq ($(OS),Windows_NT)
+    SHELL := cmd.exe
+    .SHELLFLAGS := /C
     EXEC = main.exe
-	LIBS =
+    LIBS ?=
+    PS = powershell.exe -NoProfile -NonInteractive -Command
 else
+    SHELL := /bin/sh
     EXEC = main.out
-	LIBS = -lX11 -lm  
-
+    LIBS ?= -lX11 -lm
 endif
 
-# Règle par défaut : tout compiler
-all: $(EXEC)             # La cible 'all' dépend de l'exécutable
-                         # Quand tu tapes 'make', c'est cette règle qui est exécutée par défaut
+.DEFAULT_GOAL := all
+.PHONY: all run clean mproper cleanwin mproperwin list
 
-# Compilation de chaque .c en .o
-%.o: %.c                 # Règle générique : comment transformer un .c en .o
-	$(CC) $(CFLAGS) -c $< -o $@  
-                         # $< = le fichier source (.c)
-                         # $@ = le fichier cible (.o)
-                         # Cette ligne compile chaque .c en .o
+# Ne jamais rechercher les sources ni lire les .d pour un nettoyage seul.
+# Une commande comme 'make clean all' conserve la recherche des sources.
+CLEAN_GOALS := clean mproper cleanwin mproperwin
+NEED_SCAN := yes
+ifneq ($(strip $(MAKECMDGOALS)),)
+ifeq ($(strip $(filter-out $(CLEAN_GOALS),$(MAKECMDGOALS))),)
+    NEED_SCAN := no
+endif
+endif
 
-# Edition de liens pour créer l'exécutable
-$(EXEC): $(OBJ)          # L'exécutable dépend de tous les objets
-	$(CC) $(CFLAGS) -o $@ $^ $(LIBS) $(LIBSDIR)  
-                         # $@ = nom de l'exécutable (main.out)
-                         # $^ = tous les fichiers objets
-                         # Ajoute les bibliothèques nécessaires (-lX11)
-                         # Cette ligne assemble les .o en exécutable
+ifeq ($(NEED_SCAN),yes)
+    # Recherche recursive native : pas de fonction wildcard recursive.
+ifeq ($(OS),Windows_NT)
+    FILES := $(shell $(PS) "$$ErrorActionPreference='Stop'; $$root=(Get-Location).Path; Get-ChildItem -LiteralPath . -Recurse -File | ForEach-Object { if ($$_.Extension -cin '.c','.h') { $$p=$$_.FullName.Substring($$root.TrimEnd([char]92).Length+1).Replace([char]92,[char]47); if ($$p -notmatch '(^|/)\.') { $$p } } }; Write-Output __SCAN_OK__")
+else
+    FILES := $(shell find . -type d -name '.*' ! -name . -prune -o -type f ! -name '.*' \( -name '*.c' -o -name '*.h' \) -print && printf '__SCAN_OK__\n')
+endif
+    ifeq ($(filter __SCAN_OK__,$(FILES)),)
+        $(error Echec de la recherche des fichiers C/H)
+    endif
+    FILES := $(sort $(patsubst ./%,%,$(filter-out __SCAN_OK__,$(FILES))))
+    FILES := $(filter-out $(addsuffix /%,$(EXCLUDE_DIRS)),$(FILES))
+    SRC := $(filter %.c,$(FILES))
+    HDR := $(filter %.h,$(FILES))
+    OBJ := $(SRC:.c=.o)
+    DEP := $(OBJ:.o=.d)
+    INCDIRS := $(sort ./ $(dir $(HDR)))
+    INCLUDES := $(addprefix -I,$(INCDIRS))
+endif
 
-# Nettoyage des fichiers objets uniquement
-# Supprime tous les fichiers objets .o
+all: $(EXEC)
 
-#Sous linux
+%.o: %.c
+	$(CC) $(CPPFLAGS) $(INCLUDES) $(CFLAGS) $(DEPFLAGS) -c "$<" -o "$@"
+
+$(EXEC): $(OBJ)
+	$(CC) $(LDFLAGS) -o "$@" $^ $(LIBSDIR) $(LIBS)
+
+# Suppression recursive des objets et dependances, meme orphelins.
 clean:
-	rm -f *.o             
-#Sous Windows
-cleanwin:
-	powershell -Command "Remove-Item *.o, *.d -ErrorAction SilentlyContinue"
+ifeq ($(OS),Windows_NT)
+	@$(PS) "$$ErrorActionPreference='Stop'; Get-ChildItem -LiteralPath . -Recurse -File | ForEach-Object { if ($$_.Extension -in '.o','.d') { Remove-Item -LiteralPath $$_.FullName -Force } }"
+else
+	@find . -type d -name '.*' ! -name . -prune -o -type f \( -name '*.o' -o -name '*.d' \) -exec rm -f -- {} +
+endif
+	@echo Nettoyage termine.
 
-# Nettoyage complet : fichiers objets + exécutable
-# Supprime l'exécutable et tous les fichiers objets
+# Nettoyage complet, y compris les executables des deux systemes.
+mproper: clean
+ifeq ($(OS),Windows_NT)
+	@$(PS) "$$ErrorActionPreference='Stop'; foreach ($$f in 'main.exe','main.out') { if (Test-Path -LiteralPath $$f -PathType Leaf) { Remove-Item -LiteralPath $$f -Force } }"
+else
+	@rm -f -- main.exe main.out
+endif
+	@echo Nettoyage complet termine.
 
-# Sous linux
-mproper:
-	rm -f $(EXEC) *.o *.out *.d      		
-# Sous Windows
-mproperwin:
-	powershell -Command "Remove-Item *.exe, *.o, *.out, *.d -ErrorAction SilentlyContinue"
+cleanwin: clean
+mproperwin: mproper
 
-# Règle pour compiler et lancer le programme
-run: $(EXEC)             # La cible 'run' dépend de l'exécutable
-	./$(EXEC)             
-# Exécute le programme
+run: $(EXEC)
+ifeq ($(OS),Windows_NT)
+	.\$(EXEC)
+else
+	./$(EXEC)
+endif
 
+# Afficher les fichiers detectes sans compiler.
+list:
+	@echo Sources : $(SRC)
+	@echo Headers : $(HDR)
+	@echo Includes : $(INCDIRS)
 
-# Inclure automatiquement les fichiers de dépendances
-# Grâce à cette commande, Make sait quels fichiers .o dépendent des .h modifiés
-# et ne recompile que ceux qui sont réellement affectés
+ifeq ($(NEED_SCAN),yes)
 -include $(DEP)
-
+endif

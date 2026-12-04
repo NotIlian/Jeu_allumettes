@@ -20,6 +20,12 @@ int main(void)
     assert(jeu_initialiser(&j,60));
     for(int k=0;k<20;k++) assert(jeu_jouer(&j,j.joueur,3));
     assert(j.gagnant==2 && j.tour==20);
+    assert(jeu_initialiser_multi(&j, 6, 3));
+    assert(jeu_jouer(&j, 1, 1));
+    assert(jeu_jouer(&j, 2, 2));
+    assert(j.joueur == 3);
+    assert(jeu_jouer(&j, 3, 3));
+    assert(j.gagnant == 3);
     puts("Tous les tests du jeu sont passes.");
     return 0;
 }

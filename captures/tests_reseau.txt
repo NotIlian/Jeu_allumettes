@@ -1,0 +1,7 @@
+python3 tests/test_reseau.py
+OK TCP : 2 joueurs, 0 spectateur(s), victoire J1, hash 6b47eeb6
+OK TCP : 3 joueurs, 1 spectateur(s), victoire J3, hash b3f16018
+OK UDP : 2 joueurs, 0 spectateur(s), victoire J1, hash bf2acd16
+OK UDP : 3 joueurs, 1 spectateur(s), victoire J3, hash 9d99db15
+OK UDP : coup distant hors tour refuse, retransmission apres absence ACK, rejeu sans double application, divergence detectee
+OK TCP : configurations initiales incompatibles detectees

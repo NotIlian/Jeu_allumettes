@@ -7,7 +7,7 @@ LIBSDIR ?=
 DEPFLAGS = -MMD -MP
 
 # Dossiers a exclure, relativement a la racine (exemple : Old tests)
-EXCLUDE_DIRS ?=
+EXCLUDE_DIRS ?= Old tests
 
 # Detection automatique du systeme
 ifeq ($(OS),Windows_NT)

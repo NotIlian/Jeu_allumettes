@@ -194,15 +194,17 @@ Le jeu détecte au démarrage s'il tourne sous Linux natif (Ubuntu, Debian...), 
 | Système de l'ordinateur | Adresse à donner à l'autre joueur | Préparation |
 | --- | --- | --- |
 | Linux natif | Celle de `ip -4 addr` | Ouvrir le port si un pare-feu est actif (UFW ci-dessous) |
-| WSL (1 ou 2) | Celle de **Windows** (`ipconfig`), pas celle de WSL | Lancer `windows/ouvrir_reseau.ps1` |
+| WSL (1 ou 2) | Celle de **Windows**, affichée dans le menu (« Votre adresse ») | Aucune : cliquer sur **Oui** quand Windows le demande |
 
-Sous WSL, dans PowerShell **administrateur**, depuis la racine du dépôt :
+**Il suffit de lancer `make run` sur chaque PC**, de choisir P2P TCP et de saisir l'adresse de l'autre. Sous WSL, au démarrage de la partie, le jeu vérifie la configuration de Windows. S'il manque quelque chose, il appelle `windows/ouvrir_reseau.ps1`, qui redirige le port vers WSL et l'autorise dans le pare-feu, uniquement pour les adresses des pairs saisis. Windows demande alors une confirmation administrateur ; elle ne revient que si une adresse ou le port change. Avec `--headless`, le jeu affiche seulement un conseil.
+
+Le script s'utilise aussi à la main, dans PowerShell **administrateur** :
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File windows\ouvrir_reseau.ps1 -Port 5000
 ```
 
-Le script ouvre le port aux ordinateurs du réseau local et affiche l'adresse à saisir sur l'autre PC. Options : `-Autre IP` pour n'autoriser qu'un seul PC, `-Supprimer` pour tout retirer, `-WhatIf` pour simuler. Le relancer si les adresses ont changé, par exemple après un redémarrage.
+Options : `-Autre IP` pour n'autoriser qu'un PC (sinon tout le réseau local), `-Supprimer` pour tout retirer, `-WhatIf` pour simuler.
 
 Exemple fictif : PC1 = `192.168.1.10`, PC2 = `192.168.1.11`. Remplacer ces valeurs par les véritables adresses.
 
@@ -222,7 +224,7 @@ sudo ufw allow from 192.168.1.0/24 to any port 5000 proto udp
 
 Adapter le sous-réseau. Ne pas ouvrir les ports vers Internet.
 
-Limites sous WSL 2 en mode NAT (le mode par défaut, et le seul des deux disponible sous Windows 10) : **UDP entre deux PC ne fonctionne pas**, utiliser TCP. Windows relaie les connexions entrantes et masque leur IP d'origine ; en TCP, le jeu accepte donc aussi l'adresse de Windows vue de WSL. Le contrôle de l'IP source repose alors sur le pare-feu Windows : préférer `-Autre IP`. Sous Windows 11 22H2 ou plus récent, le mode `mirrored` évite ce relais. Les tests sur deux PC physiques restent à réaliser.
+Limites sous WSL 2 en mode NAT (le mode par défaut, et le seul des deux disponible sous Windows 10) : **UDP entre deux PC ne fonctionne pas**, utiliser TCP. Windows relaie les connexions entrantes et masque leur IP d'origine ; en TCP, le jeu accepte donc aussi l'adresse de Windows vue de WSL. Le contrôle de l'IP source repose alors sur le pare-feu Windows. Sous Windows 11 22H2 ou plus récent, le mode `mirrored` évite ce relais. Les tests sur deux PC physiques restent à réaliser.
 
 ### 4.6. Trois joueurs et un spectateur
 
@@ -1069,7 +1071,7 @@ Ce projet vise un réseau local pédagogique de confiance, pas un service Intern
 | `Configuration differente` | Harmoniser joueurs, total et nombre initial, puis redémarrer. |
 | `Divergence d'etat` | Fermer toutes les instances et relancer une nouvelle session. Conserver les journaux pour l'analyse. |
 | Boutons grisés | Ce n'est pas le tour local, une synchronisation manque, le pair est spectateur ou la partie est terminée. |
-| Une IP distante ne répond pas sous WSL2 | Utiliser TCP, l'adresse de Windows et relancer `windows/ouvrir_reseau.ps1` (voir 4.5). Tester d'abord `127.0.0.1`. |
+| Une IP distante ne répond pas sous WSL2 | Utiliser TCP et l'adresse « Votre adresse » du menu de l'autre PC, et accepter la demande de Windows (voir 4.5). Tester d'abord `127.0.0.1`. |
 | Pas de handshake TCP dans Wireshark | Démarrer la capture avant les instances et sélectionner la bonne interface. |
 | Ancien exécutable encore présent | Lancer `make mproper` à la racine ; les répertoires cachés sont exclus du nettoyage. |
 

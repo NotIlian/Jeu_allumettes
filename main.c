@@ -40,14 +40,17 @@ static void aide(const char *nom) {
          "--players N --matches N --total N --session NOM --headless\n"
          "--headless : mode reseau terminal pour les tests ; saisir 1, 2, 3 ou q.");
 }
-/* Informe des limites du reseau si un pair est sur un autre ordinateur. */
-static void conseils_reseau(const Config *c) {
-    const Environnement *e=environnement(); int distant=0;
+/* Si un pair est sur un autre ordinateur, ouvre le port sous WSL (sauf en test sans fenetre). */
+static void preparer_reseau(const Config *c,int headless) {
+    const Environnement *e=environnement(); char ips[MAX_PAIRS*17]="";
     fprintf(stderr,"Systeme : %s\n",e->libelle);
-    for(int k=0;k<MAX_PAIRS;k++) if(c->pairs[k].id && strncmp(c->pairs[k].ip,"127.",4)) distant=1;
-    if(!e->nat || !distant) return;
-    if(c->mode==MODE_UDP) fprintf(stderr,"Attention : UDP entre deux PC ne fonctionne pas avec WSL 2 en NAT. Utilisez TCP.\n");
-    else fprintf(stderr,"WSL 2 NAT : executez une fois windows/ouvrir_reseau.ps1 -Port %d dans PowerShell administrateur.\n",c->port);
+    for(int k=0;k<MAX_PAIRS;k++) if(c->pairs[k].id && strncmp(c->pairs[k].ip,"127.",4)) {
+        if(ips[0]) strcat(ips,",");
+        strcat(ips,c->pairs[k].ip);
+    }
+    if(e->systeme==SYS_LINUX || !ips[0]) return;
+    if(e->nat && c->mode==MODE_UDP) { fprintf(stderr,"Attention : UDP entre deux PC ne fonctionne pas avec WSL 2 en NAT. Utilisez TCP.\n"); return; }
+    if(headless || !preparer_windows(c->port,ips)) fprintf(stderr,"WSL : executez une fois windows/ouvrir_reseau.ps1 -Port %d dans PowerShell administrateur.\n",c->port);
 }
 static int lire_args(int argc,char **argv,Config *c,int *headless) {
     int total=0; config_defaut(c);
@@ -87,8 +90,8 @@ int main(int argc,char **argv) {
     if(ihm) ihm_nombre_initial(ihm,c.nombre);
     Jeu jeu; jeu_initialiser_multi(&jeu,c.nombre,c.joueurs);
     P2P reseau; int en_reseau=c.mode!=MODE_LOCAL;
+    if(en_reseau) preparer_reseau(&c,headless); /* avant l'ouverture du port, pour ne pas le transmettre au script */
     if(en_reseau && !p2p_ouvrir(&reseau,&c,&jeu)) { fprintf(stderr,"Impossible d'ouvrir le port %d (deja utilise ?).\n",c.port); if(ihm) ihm_fermer(ihm); return 1; }
-    if(en_reseau) conseils_reseau(&c);
     if(headless) { setvbuf(stdin,NULL,_IONBF,0); setvbuf(stdout,NULL,_IOLBF,0); }
     char statut[128]="Joueurs sur ce PC", ancien[128]="";
     VueIHM vue={.jeu=&jeu,.joueur_local=en_reseau?(c.id<=c.joueurs?c.id:-1):0,.autoriser_coup=!en_reseau,.autoriser_rejouer=!en_reseau,.mode=c.mode==MODE_TCP?"MODE P2P TCP":c.mode==MODE_UDP?"MODE P2P UDP":"MODE LOCAL",.statut=statut};

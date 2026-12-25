@@ -11,6 +11,11 @@ typedef struct {
 } Environnement;
 /* Detecte le systeme au premier appel, puis renvoie toujours le meme resultat. */
 const Environnement *environnement(void);
+/* Adresse IPv4 a donner aux joueurs d'un autre PC (celle de Windows sous WSL). Vide si inconnue. */
+const char *adresse_locale(void);
+/* Sous WSL, ouvre le port dans Windows en arriere-plan si ce n'est pas deja fait.
+   ips : adresses autorisees, separees par des virgules. Renvoie 0 en cas d'echec du lancement. */
+int preparer_windows(int port,const char *ips);
 /* Fonctions pures, separees pour etre testees sans changer de machine. */
 Systeme systeme_depuis_noyau(const char *osrelease,int variable_wsl);
 int distribution_depuis_ligne(const char *ligne,char *nom,unsigned taille);

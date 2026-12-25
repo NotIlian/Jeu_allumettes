@@ -4,6 +4,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <arpa/inet.h>
+#include <limits.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
 
 Systeme systeme_depuis_noyau(const char *s,int variable_wsl) {
     /* WSL 1 : "4.4.0-19041-Microsoft" ; WSL 2 : "...-microsoft-standard-WSL2". */
@@ -49,4 +53,49 @@ const Environnement *environnement(void) {
     }
     snprintf(e.libelle,sizeof e.libelle,"%s (%s)",e.distribution,e.systeme==SYS_LINUX?"Linux natif":e.systeme==SYS_WSL1?"WSL 1":e.nat?"WSL 2, reseau NAT":"WSL 2, reseau partage");
     return &e;
+}
+/* Lance ouvrir_reseau.ps1, situe a cote de l'executable. Les valeurs passent en arguments
+   ($1, $2...) et ne sont jamais interpretees par le shell. sortie=-1 : sortie du jeu. */
+static pid_t lancer_script(const char *option,const char *port,const char *ips,int sortie) {
+    static const char commande[]=
+        "PS=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe; [ -x \"$PS\" ] || PS=powershell.exe\n"
+        "F=$(wslpath -w \"$1\") || exit 1\n"
+        "if [ \"$2\" = -Adresse ]; then exec \"$PS\" -NoProfile -ExecutionPolicy Bypass -File \"$F\" -Adresse </dev/null; fi\n"
+        "exec \"$PS\" -NoProfile -ExecutionPolicy Bypass -File \"$F\" -Auto -Port \"$3\" -Autre \"$4\" -Distribution \"$WSL_DISTRO_NAME\" </dev/null";
+    char chemin[PATH_MAX+32]; ssize_t n=readlink("/proc/self/exe",chemin,PATH_MAX-1);
+    if(n<=0) return -1;
+    chemin[n]=0; char *fin=strrchr(chemin,'/'); if(!fin) return -1;
+    strcpy(fin,"/windows/ouvrir_reseau.ps1");
+    if(access(chemin,R_OK)) return -1;
+    pid_t p=fork();
+    if(p==0) {
+        if(sortie>=0) { dup2(sortie,STDOUT_FILENO); close(sortie); }
+        execl("/bin/sh","sh","-c",commande,"sh",chemin,option,port,ips,(char *)NULL); _exit(127);
+    }
+    return p;
+}
+int preparer_windows(int port,const char *ips) {
+    char texte[16]; snprintf(texte,sizeof texte,"%d",port);
+    return environnement()->systeme!=SYS_LINUX && lancer_script("-Auto",texte,ips,-1)>0;
+}
+const char *adresse_locale(void) {
+    static char ip[INET_ADDRSTRLEN]; static int pret=0;
+    if(pret) return ip;
+    pret=1;
+    if(environnement()->nat) {
+        int tube[2]; char buf[64]=""; if(pipe(tube)) return ip;
+        pid_t p=lancer_script("-Adresse","","",tube[1]); close(tube[1]);
+        size_t total=0; ssize_t n;
+        while(total<sizeof buf-1 && (n=read(tube[0],buf+total,sizeof buf-1-total))>0) total+=(size_t)n;
+        close(tube[0]); if(p>0) waitpid(p,NULL,0);
+        buf[total]=0; buf[strcspn(buf,"\r\n")]=0;
+        struct in_addr a; if(inet_pton(AF_INET,buf,&a)==1) snprintf(ip,sizeof ip,"%.15s",buf);
+        return ip;
+    }
+    /* connect() en UDP n'envoie rien : il choisit seulement la carte reseau. */
+    int fd=socket(AF_INET,SOCK_DGRAM,0); struct sockaddr_in a={.sin_family=AF_INET,.sin_port=htons(9)};
+    socklen_t len=sizeof a; inet_pton(AF_INET,"192.0.2.1",&a.sin_addr);
+    if(fd>=0 && !connect(fd,(struct sockaddr *)&a,sizeof a) && !getsockname(fd,(struct sockaddr *)&a,&len)) inet_ntop(AF_INET,&a.sin_addr,ip,sizeof ip);
+    if(fd>=0) close(fd);
+    return ip;
 }

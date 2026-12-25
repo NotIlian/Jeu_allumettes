@@ -205,8 +205,8 @@ static void afficher_config(IHM *i,Mode mode,char valeurs[CHAMPS][CHAMP_MAX],int
     static const char *noms[]={"Identifiant local (1-8)","Port local (1-65535)","Nombre de joueurs (2-8)","Allumettes (1-60)","Nom de session (unique)","Nombre total de pairs (2-8)"};
     rect(i,(Rect){0,0,W,H},BG); rect(i,(Rect){0,0,W,6},ENCRE);
     texte(i,24,43,"JEU DES ALLUMETTES",ENCRE,i->grand);
-    const Environnement *env=environnement(); char titre[200];
-    snprintf(titre,sizeof titre,"Configuration de la partie - %s",env->libelle);
+    const Environnement *env=environnement(); char titre[256]; const char *ip=mode==MODE_LOCAL?"":adresse_locale();
+    snprintf(titre,sizeof titre,"Configuration de la partie - %s%s%s",env->libelle,*ip?" - Votre adresse : ":"",ip);
     texte(i,24,65,titre,GRIS,i->petit); bouton(i,quitter,"Quitter",1,0);
     rect(i,(Rect){24,88,912,550},BLANC); cadre(i,(Rect){24,88,912,550},BORD);
     bouton(i,modes[0],"Local",1,mode==MODE_LOCAL); bouton(i,modes[1],"P2P TCP",1,mode==MODE_TCP); bouton(i,modes[2],"P2P UDP",1,mode==MODE_UDP);

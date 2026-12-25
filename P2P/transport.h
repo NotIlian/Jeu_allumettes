@@ -13,6 +13,7 @@ typedef struct { int fd; size_t longueur; char ligne[MESSAGE_MAX]; uint32_t ip; 
 typedef struct {
     Config config; int fd; struct sockaddr_in adresses[MAX_PAIRS];
     SortieTCP sorties[MAX_PAIRS]; EntreeTCP entrees[ENTRANTS_MAX];
+    uint32_t relais; /* TCP sous WSL 2 NAT : IPv4 de Windows, qui relaie les entrants ; sinon 0 */
 } Transport;
 typedef void (*Reception)(void *,const char *,uint32_t,unsigned);
 int transport_ouvrir(Transport *t,const Config *c);

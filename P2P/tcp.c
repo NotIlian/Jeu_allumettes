@@ -44,7 +44,7 @@ void tcp_tick(Transport *t,uint64_t now,Reception cb,void *ctx) {
         struct sockaddr_in addr; socklen_t len=sizeof addr;
         int fd=accept(t->fd,(struct sockaddr *)&addr,&len); if(fd<0) break;
         int k=0; while(k<ENTRANTS_MAX && t->entrees[k].fd>=0) k++;
-        int connu=0; for(int j=0;j<t->config.total;j++) if(j+1!=t->config.id && t->adresses[j].sin_addr.s_addr==addr.sin_addr.s_addr) connu=1;
+        int connu=t->relais && addr.sin_addr.s_addr==t->relais; for(int j=0;j<t->config.total;j++) if(j+1!=t->config.id && t->adresses[j].sin_addr.s_addr==addr.sin_addr.s_addr) connu=1;
         if(k==ENTRANTS_MAX || !connu || !nonbloquant(fd)) { close(fd); continue; }
         t->entrees[k]=(EntreeTCP){.fd=fd,.ip=addr.sin_addr.s_addr};
     }

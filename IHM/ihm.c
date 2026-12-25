@@ -1,4 +1,5 @@
 #include "ihm.h"
+#include "P2P/environnement.h"
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
@@ -204,7 +205,9 @@ static void afficher_config(IHM *i,Mode mode,char valeurs[CHAMPS][CHAMP_MAX],int
     static const char *noms[]={"Identifiant local (1-8)","Port local (1-65535)","Nombre de joueurs (2-8)","Allumettes (1-60)","Nom de session (unique)","Nombre total de pairs (2-8)"};
     rect(i,(Rect){0,0,W,H},BG); rect(i,(Rect){0,0,W,6},ENCRE);
     texte(i,24,43,"JEU DES ALLUMETTES",ENCRE,i->grand);
-    texte(i,24,65,"Configuration de la partie",GRIS,i->petit); bouton(i,quitter,"Quitter",1,0);
+    const Environnement *env=environnement(); char titre[200];
+    snprintf(titre,sizeof titre,"Configuration de la partie - %s",env->libelle);
+    texte(i,24,65,titre,GRIS,i->petit); bouton(i,quitter,"Quitter",1,0);
     rect(i,(Rect){24,88,912,550},BLANC); cadre(i,(Rect){24,88,912,550},BORD);
     bouton(i,modes[0],"Local",1,mode==MODE_LOCAL); bouton(i,modes[1],"P2P TCP",1,mode==MODE_TCP); bouton(i,modes[2],"P2P UDP",1,mode==MODE_UDP);
     for(int k=0;k<CHAMPS;k++) {
@@ -218,7 +221,7 @@ static void afficher_config(IHM *i,Mode mode,char valeurs[CHAMPS][CHAMP_MAX],int
         texte(i,r.x+8,r.y+(r.h+i->normal->ascent-i->normal->descent)/2,s,focus==k&&selection&&actif?BLANC:actif?ENCRE:GRIS,i->normal);
     }
     texte(i,40,306,mode==MODE_LOCAL?"En local, seuls les joueurs et les allumettes sont necessaires.":"Tous les pairs doivent partager la session, les joueurs, le total et les allumettes.",GRIS,i->petit);
-    texte(i,40,321,"Exemple : 2@127.0.0.1:5001. Les IDs au-dela des joueurs sont spectateurs.",GRIS,i->petit);
+    texte(i,40,321,mode==MODE_UDP&&env->nat?"WSL 2 NAT : UDP ne fonctionne que sur ce PC. Choisir TCP pour jouer entre deux PC.":"Meme PC : 2@127.0.0.1:5001. Autre PC : 2@IP_DU_PC:5000 (IP de Windows s'il utilise WSL).",GRIS,i->petit);
     char buf[128]; snprintf(buf,sizeof buf,"%s",erreur&&*erreur?erreur:"Clic : selection du champ. Tab : champ suivant.");
     while(strlen(buf)>0 && XTextWidth(i->petit,buf,(int)strlen(buf))>600) buf[strlen(buf)-1]=0;
     texte(i,40,610,buf,erreur&&*erreur?ROUGE:GRIS,i->petit); bouton(i,lancer,"Demarrer la partie",1,1);

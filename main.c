@@ -1,6 +1,7 @@
 #include "Allumette/alumette.h"
 #include "IHM/ihm.h"
 #include "P2P/p2p.h"
+#include "P2P/environnement.h"
 #include <unistd.h>
 #include <inttypes.h>
 #include <errno.h>
@@ -38,6 +39,15 @@ static void aide(const char *nom) {
          "--id N --port N --peer ID@IPv4:PORT (repeter pour chaque pair)\n"
          "--players N --matches N --total N --session NOM --headless\n"
          "--headless : mode reseau terminal pour les tests ; saisir 1, 2, 3 ou q.");
+}
+/* Informe des limites du reseau si un pair est sur un autre ordinateur. */
+static void conseils_reseau(const Config *c) {
+    const Environnement *e=environnement(); int distant=0;
+    fprintf(stderr,"Systeme : %s\n",e->libelle);
+    for(int k=0;k<MAX_PAIRS;k++) if(c->pairs[k].id && strncmp(c->pairs[k].ip,"127.",4)) distant=1;
+    if(!e->nat || !distant) return;
+    if(c->mode==MODE_UDP) fprintf(stderr,"Attention : UDP entre deux PC ne fonctionne pas avec WSL 2 en NAT. Utilisez TCP.\n");
+    else fprintf(stderr,"WSL 2 NAT : executez une fois windows/ouvrir_reseau.ps1 -Port %d dans PowerShell administrateur.\n",c->port);
 }
 static int lire_args(int argc,char **argv,Config *c,int *headless) {
     int total=0; config_defaut(c);
@@ -78,6 +88,7 @@ int main(int argc,char **argv) {
     Jeu jeu; jeu_initialiser_multi(&jeu,c.nombre,c.joueurs);
     P2P reseau; int en_reseau=c.mode!=MODE_LOCAL;
     if(en_reseau && !p2p_ouvrir(&reseau,&c,&jeu)) { fprintf(stderr,"Impossible d'ouvrir le port %d (deja utilise ?).\n",c.port); if(ihm) ihm_fermer(ihm); return 1; }
+    if(en_reseau) conseils_reseau(&c);
     if(headless) { setvbuf(stdin,NULL,_IONBF,0); setvbuf(stdout,NULL,_IOLBF,0); }
     char statut[128]="Joueurs sur ce PC", ancien[128]="";
     VueIHM vue={.jeu=&jeu,.joueur_local=en_reseau?(c.id<=c.joueurs?c.id:-1):0,.autoriser_coup=!en_reseau,.autoriser_rejouer=!en_reseau,.mode=c.mode==MODE_TCP?"MODE P2P TCP":c.mode==MODE_UDP?"MODE P2P UDP":"MODE LOCAL",.statut=statut};

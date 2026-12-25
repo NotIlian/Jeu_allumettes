@@ -189,7 +189,22 @@ Ouvrir deux terminaux dans le même environnement Linux/WSL. L'adresse `127.0.0.
 
 ### 4.5. Deux ordinateurs sur un réseau local
 
-Relever l'adresse IPv4 accessible de chaque machine avec `ip -4 addr`. Exemple fictif : PC1 = `192.168.1.10`, PC2 = `192.168.1.11`. Remplacer ces valeurs par les véritables adresses.
+Le jeu détecte au démarrage s'il tourne sous Linux natif (Ubuntu, Debian...), WSL 1 ou WSL 2, ainsi que le mode réseau de WSL. Le résultat est affiché dans le menu. La même commande s'utilise partout ; seule la préparation change :
+
+| Système de l'ordinateur | Adresse à donner à l'autre joueur | Préparation |
+| --- | --- | --- |
+| Linux natif | Celle de `ip -4 addr` | Ouvrir le port si un pare-feu est actif (UFW ci-dessous) |
+| WSL (1 ou 2) | Celle de **Windows** (`ipconfig`), pas celle de WSL | Lancer `windows/ouvrir_reseau.ps1` |
+
+Sous WSL, dans PowerShell **administrateur**, depuis la racine du dépôt :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File windows\ouvrir_reseau.ps1 -Port 5000
+```
+
+Le script ouvre le port aux ordinateurs du réseau local et affiche l'adresse à saisir sur l'autre PC. Options : `-Autre IP` pour n'autoriser qu'un seul PC, `-Supprimer` pour tout retirer, `-WhatIf` pour simuler. Le relancer si les adresses ont changé, par exemple après un redémarrage.
+
+Exemple fictif : PC1 = `192.168.1.10`, PC2 = `192.168.1.11`. Remplacer ces valeurs par les véritables adresses.
 
 ```bash
 # PC1
@@ -205,7 +220,9 @@ sudo ufw allow from 192.168.1.0/24 to any port 5000 proto tcp
 sudo ufw allow from 192.168.1.0/24 to any port 5000 proto udp
 ```
 
-Adapter le sous-réseau. Ne pas ouvrir les ports vers Internet. Sous WSL2, le NAT peut empêcher les connexions entrantes depuis un autre ordinateur, notamment en UDP. Selon la configuration, utiliser le réseau en mode mirrored et les règles de pare-feu Windows/Hyper-V adéquates, ou deux installations Linux. Les tests sur deux PC physiques restent à réaliser.
+Adapter le sous-réseau. Ne pas ouvrir les ports vers Internet.
+
+Limites sous WSL 2 en mode NAT (le mode par défaut, et le seul des deux disponible sous Windows 10) : **UDP entre deux PC ne fonctionne pas**, utiliser TCP. Windows relaie les connexions entrantes et masque leur IP d'origine ; en TCP, le jeu accepte donc aussi l'adresse de Windows vue de WSL. Le contrôle de l'IP source repose alors sur le pare-feu Windows : préférer `-Autre IP`. Sous Windows 11 22H2 ou plus récent, le mode `mirrored` évite ce relais. Les tests sur deux PC physiques restent à réaliser.
 
 ### 4.6. Trois joueurs et un spectateur
 
@@ -254,6 +271,7 @@ Jeu_allumettes/
 │   └── ihm.h
 ├── P2P/
 │   ├── config.c / config.h
+│   ├── environnement.c / environnement.h
 │   ├── p2p.c / p2p.h
 │   ├── protocole.c / protocole.h
 │   ├── transport.c / transport.h
@@ -261,8 +279,11 @@ Jeu_allumettes/
 │   ├── udp.c
 │   └── pair.h
 ├── tests/
+│   ├── test_environnement.c
 │   ├── test_jeu.c
 │   └── test_reseau.py
+├── windows/
+│   └── ouvrir_reseau.ps1
 ├── captures/
 │   ├── 01_menu_tcp.png ... 07_victoire_tcp.png
 │   └── tests_reseau.txt
@@ -299,6 +320,7 @@ flowchart TD
 | `Allumette` | Règles, tour, victoire | Aucun code X11 ou socket |
 | `IHM` | Affichage et saisies | Consulte l'état, produit des actions ; ne valide pas seule un coup réseau |
 | `config` | Paramètres et liste des adresses | Commune aux modes TCP et UDP |
+| `environnement` | Détection Linux / WSL et du mode réseau | Aucune dépendance aux autres modules |
 | `p2p` | Validation distante, historique, confirmations | Utilise un transport abstrait |
 | `protocole` | Sérialisation et empreintes | Format commun aux deux transports |
 | `transport`, `tcp`, `udp` | Connexions, envois et réceptions | Ne décident pas des règles du jeu |
@@ -328,7 +350,7 @@ Les déclarations suivantes sont décrites d'après les fichiers `.h` et le code
 | `Pair` | `connu`, `tour`, `hash`, `derniere_vue` : dernière confirmation distante connue |
 | `Message` | `type`, `session`, `id`, `joueurs`, `total`, `initial`, `tour`, `prise`, `avant`, `apres`, `hash`, `precedent` |
 | `P2P` | `config`, `transport`, `jeu` (pointeur), `pairs[]`, `historique[]`, `hashes[]`, `prochain`, `erreur`, `refusees`, `raison` |
-| `Transport` | `config`, `fd`, `adresses[]`, `sorties[]`, `entrees[]` : ressources réseau |
+| `Transport` | `config`, `fd`, `adresses[]`, `sorties[]`, `entrees[]`, `relais` : ressources réseau |
 | `SortieTCP` | `fd`, `connexion`, `longueur`, `envoye`, `file[]`, `prochain` : connexion sortante et file d'envoi |
 | `EntreeTCP` | `fd`, `longueur`, `ligne[]`, `ip` : réception d'une ligne TCP |
 | `IHM` | `Display`, fenêtre, contexte graphique, pixmap, polices, couleurs, nombre de la prochaine partie |
@@ -909,6 +931,12 @@ make test
 
 `tests/test_jeu.c` utilise `assert()` pour vérifier l'initialisation, les bornes de 1 à 60, les prises de 0 et 4 refusées, les coups hors tour, le dépassement du nombre restant, le changement de joueur, la victoire, l'interdiction de jouer après la fin et une partie à trois joueurs.
 
+`tests/test_environnement.c` vérifie la détection du système à partir d'exemples de noyaux Linux, WSL 1 et WSL 2 :
+
+```bash
+gcc -Wall -I. -o /tmp/test_env tests/test_environnement.c P2P/environnement.c && /tmp/test_env
+```
+
 ### 15.2. Tests d'intégration réseau
 
 ```bash
@@ -1041,7 +1069,7 @@ Ce projet vise un réseau local pédagogique de confiance, pas un service Intern
 | `Configuration differente` | Harmoniser joueurs, total et nombre initial, puis redémarrer. |
 | `Divergence d'etat` | Fermer toutes les instances et relancer une nouvelle session. Conserver les journaux pour l'analyse. |
 | Boutons grisés | Ce n'est pas le tour local, une synchronisation manque, le pair est spectateur ou la partie est terminée. |
-| Une IP distante ne répond pas sous WSL2 | Vérifier NAT, routage, pare-feu Windows/Hyper-V et possibilité de joindre l'adresse réelle. Tester d'abord `127.0.0.1`. |
+| Une IP distante ne répond pas sous WSL2 | Utiliser TCP, l'adresse de Windows et relancer `windows/ouvrir_reseau.ps1` (voir 4.5). Tester d'abord `127.0.0.1`. |
 | Pas de handshake TCP dans Wireshark | Démarrer la capture avant les instances et sélectionner la bonne interface. |
 | Ancien exécutable encore présent | Lancer `make mproper` à la racine ; les répertoires cachés sont exclus du nettoyage. |
 

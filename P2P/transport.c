@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include "transport.h"
+#include "environnement.h"
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <string.h>
@@ -10,6 +11,7 @@ int nonbloquant(int fd) { int flags=fcntl(fd,F_GETFL); return flags>=0 && fcntl(
 int socket_nonbloquante(int type) { int fd=socket(AF_INET,type,0); if(fd>=0 && !nonbloquant(fd)) { close(fd); return -1; } return fd; }
 int transport_ouvrir(Transport *t,const Config *c) {
     memset(t,0,sizeof *t); t->config=*c; t->fd=-1;
+    if(c->mode==MODE_TCP) t->relais=environnement()->passerelle;
     for(int k=0;k<MAX_PAIRS;k++) { t->sorties[k].fd=-1; t->adresses[k].sin_family=AF_INET; t->adresses[k].sin_port=htons(c->pairs[k].port); inet_pton(AF_INET,c->pairs[k].ip,&t->adresses[k].sin_addr); }
     for(int k=0;k<ENTRANTS_MAX;k++) t->entrees[k].fd=-1;
     t->fd=socket_nonbloquante(c->mode==MODE_TCP?SOCK_STREAM:SOCK_DGRAM);

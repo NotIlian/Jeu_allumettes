@@ -1,5 +1,7 @@
 #include "config.h"
 #include <arpa/inet.h>
+#include <netdb.h>
+#include <sys/socket.h>
 #include <ctype.h>
 #include <errno.h>
 #include <stdio.h>
@@ -17,14 +19,27 @@ int config_nombre(const char *s,int min,int max,int *out) {
     if(errno || *fin || n<min || n>max) return 0;
     *out=(int)n; return 1;
 }
+static int resoudre(const char *nom,struct in_addr *a) {
+    if(inet_pton(AF_INET,nom,a)==1) return 1;
+    if(!*nom || strlen(nom)>63 || !nom[strspn(nom,"0123456789.")]) return 0; /* IPv4 incomplete */
+    for(const char *p=nom;*p;p++) if(!isalnum((unsigned char)*p) && *p!='-' && *p!='_' && *p!='.') return 0;
+    /* Sans point, essayer aussi NOM.local : les PC du reseau local y repondent eux-memes. */
+    char local[80]; snprintf(local,sizeof local,"%s.local",nom);
+    const char *essais[]={nom,strchr(nom,'.')?NULL:local};
+    struct addrinfo filtre={.ai_family=AF_INET,.ai_socktype=SOCK_STREAM},*r;
+    for(int k=0;k<2;k++) if(essais[k] && !getaddrinfo(essais[k],NULL,&filtre,&r)) {
+        *a=((struct sockaddr_in *)r->ai_addr)->sin_addr; freeaddrinfo(r); return 1;
+    }
+    return 0;
+}
 int config_pair(Config *c,const char *s) {
     char tmp[96]; struct in_addr a; int id,port;
     if(strlen(s)>=sizeof tmp) return 0;
     strcpy(tmp,s); char *at=strchr(tmp,'@'); if(!at) return 0; *at++=0;
     char *sep=strchr(at,':'); if(!sep) return 0; *sep++=0;
     if(!config_nombre(tmp,1,MAX_PAIRS,&id) || !config_nombre(sep,1,65535,&port) ||
-       inet_pton(AF_INET,at,&a)!=1 || a.s_addr==0 || c->pairs[id-1].id) return 0;
-    AdressePair *p=&c->pairs[id-1]; p->id=id; p->port=port; strcpy(p->ip,at);
+       c->pairs[id-1].id || !resoudre(at,&a) || a.s_addr==0) return 0;
+    AdressePair *p=&c->pairs[id-1]; p->id=id; p->port=port; inet_ntop(AF_INET,&a,p->ip,sizeof p->ip);
     return 1;
 }
 int config_valide(const Config *c,char *e,unsigned n) {

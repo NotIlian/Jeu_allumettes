@@ -36,21 +36,21 @@ static int mode_console(void)
 static void aide(const char *nom) {
     printf("Usage : %s [--local | --tcp | --udp] [options]\n",nom);
     puts("Sans option : menu graphique. --console : jeu local terminal.\n"
-         "--id N --port N --peer ID@IPv4:PORT (repeter pour chaque pair)\n"
+         "--id N --port N --peer ID@PC:PORT (nom du PC ou IPv4 ; repeter pour chaque pair)\n"
          "--players N --matches N --total N --session NOM --headless\n"
          "--headless : mode reseau terminal pour les tests ; saisir 1, 2, 3 ou q.");
 }
 /* Si un pair est sur un autre ordinateur, ouvre le port sous WSL (sauf en test sans fenetre). */
 static void preparer_reseau(const Config *c,int headless) {
-    const Environnement *e=environnement(); char ips[MAX_PAIRS*17]="";
+    const Environnement *e=environnement(); int distant=0;
     fprintf(stderr,"Systeme : %s\n",e->libelle);
-    for(int k=0;k<MAX_PAIRS;k++) if(c->pairs[k].id && strncmp(c->pairs[k].ip,"127.",4)) {
-        if(ips[0]) strcat(ips,",");
-        strcat(ips,c->pairs[k].ip);
+    for(int k=0;k<MAX_PAIRS;k++) if(c->pairs[k].id) {
+        fprintf(stderr,"Pair %d : %s:%d\n",c->pairs[k].id,c->pairs[k].ip,c->pairs[k].port);
+        if(strncmp(c->pairs[k].ip,"127.",4)) distant=1;
     }
-    if(e->systeme==SYS_LINUX || !ips[0]) return;
+    if(e->systeme==SYS_LINUX || !distant) return;
     if(e->nat && c->mode==MODE_UDP) { fprintf(stderr,"Attention : UDP entre deux PC ne fonctionne pas avec WSL 2 en NAT. Utilisez TCP.\n"); return; }
-    if(headless || !preparer_windows(c->port,ips)) fprintf(stderr,"WSL : executez une fois windows/ouvrir_reseau.ps1 -Port %d dans PowerShell administrateur.\n",c->port);
+    if(headless || !preparer_windows(c->port)) fprintf(stderr,"WSL : executez une fois windows/ouvrir_reseau.ps1 -Port %d dans PowerShell administrateur.\n",c->port);
 }
 static int lire_args(int argc,char **argv,Config *c,int *headless) {
     int total=0; config_defaut(c);
@@ -69,7 +69,7 @@ static int lire_args(int argc,char **argv,Config *c,int *headless) {
             else if(!strcmp(a,"--matches")) { if(!config_nombre(v,1,MAX_ALLUMETTES,&c->nombre)) return 0; }
             else if(!strcmp(a,"--total")) { if(!config_nombre(v,2,MAX_PAIRS,&total)) return 0; }
             else if(!strcmp(a,"--session")) { if(strlen(v)>=sizeof c->session) return 0; strcpy(c->session,v); }
-            else if(!strcmp(a,"--peer")) { if(!config_pair(c,v)) return 0; }
+            else if(!strcmp(a,"--peer")) { if(!config_pair(c,v)) { fprintf(stderr,"Pair \"%s\" : PC introuvable, saisie invalide ou ID en double.\n",v); return 0; } }
             else return 0;
         }
     }

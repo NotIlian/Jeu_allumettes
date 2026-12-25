@@ -206,13 +206,13 @@ static void afficher_config(IHM *i,Mode mode,char valeurs[CHAMPS][CHAMP_MAX],int
     rect(i,(Rect){0,0,W,H},BG); rect(i,(Rect){0,0,W,6},ENCRE);
     texte(i,24,43,"JEU DES ALLUMETTES",ENCRE,i->grand);
     const Environnement *env=environnement(); char titre[256]; const char *ip=mode==MODE_LOCAL?"":adresse_locale();
-    snprintf(titre,sizeof titre,"Configuration de la partie - %s%s%s",env->libelle,*ip?" - Votre adresse : ":"",ip);
+    snprintf(titre,sizeof titre,"Configuration de la partie - %s%s%s",env->libelle,*ip?" - Votre PC : ":"",ip);
     texte(i,24,65,titre,GRIS,i->petit); bouton(i,quitter,"Quitter",1,0);
     rect(i,(Rect){24,88,912,550},BLANC); cadre(i,(Rect){24,88,912,550},BORD);
     bouton(i,modes[0],"Local",1,mode==MODE_LOCAL); bouton(i,modes[1],"P2P TCP",1,mode==MODE_TCP); bouton(i,modes[2],"P2P UDP",1,mode==MODE_UDP);
     for(int k=0;k<CHAMPS;k++) {
         Rect r=champ_rect(k); int actif=champ_actif(k,mode); char nom[64];
-        if(k<6) snprintf(nom,sizeof nom,"%s",noms[k]); else snprintf(nom,sizeof nom,"Pair distant %d (ID@IP:port)",k-5);
+        if(k<6) snprintf(nom,sizeof nom,"%s",noms[k]); else snprintf(nom,sizeof nom,"Pair distant %d (ID@PC:port)",k-5);
         texte(i,r.x,r.y-7,nom,actif?ENCRE:GRIS,i->petit);
         rect(i,r,!actif?CLAIR:focus==k && selection?ENCRE:BG); cadre(i,r,focus==k&&actif?ENCRE:BORD);
         if(focus==k&&actif) cadre(i,(Rect){r.x+1,r.y+1,r.w-2,r.h-2},ENCRE);
@@ -221,7 +221,7 @@ static void afficher_config(IHM *i,Mode mode,char valeurs[CHAMPS][CHAMP_MAX],int
         texte(i,r.x+8,r.y+(r.h+i->normal->ascent-i->normal->descent)/2,s,focus==k&&selection&&actif?BLANC:actif?ENCRE:GRIS,i->normal);
     }
     texte(i,40,306,mode==MODE_LOCAL?"En local, seuls les joueurs et les allumettes sont necessaires.":"Tous les pairs doivent partager la session, les joueurs, le total et les allumettes.",GRIS,i->petit);
-    texte(i,40,321,mode==MODE_UDP&&env->nat?"WSL 2 NAT : UDP ne fonctionne que sur ce PC. Choisir TCP pour jouer entre deux PC.":"Meme PC : 2@127.0.0.1:5001. Autre PC : 2@IP_DU_PC:5000 (IP de Windows s'il utilise WSL).",GRIS,i->petit);
+    texte(i,40,321,mode==MODE_UDP&&env->nat?"WSL 2 NAT : UDP ne fonctionne que sur ce PC. Choisir TCP pour jouer entre deux PC.":"Meme PC : 2@127.0.0.1:5001. Autre PC : 2@NOM_DU_PC:5000, ou son IP a la place du nom.",GRIS,i->petit);
     char buf[128]; snprintf(buf,sizeof buf,"%s",erreur&&*erreur?erreur:"Clic : selection du champ. Tab : champ suivant.");
     while(strlen(buf)>0 && XTextWidth(i->petit,buf,(int)strlen(buf))>600) buf[strlen(buf)-1]=0;
     texte(i,40,610,buf,erreur&&*erreur?ROUGE:GRIS,i->petit); bouton(i,lancer,"Demarrer la partie",1,1);
@@ -233,7 +233,7 @@ static int lire_config(Mode mode,char v[CHAMPS][CHAMP_MAX],Config *c,char *e,uns
     if(mode==MODE_LOCAL) return 1;
     if(!config_nombre(v[0],1,MAX_PAIRS,&c->id) || !config_nombre(v[1],1,65535,&c->port) || !config_nombre(v[5],2,MAX_PAIRS,&c->total) || !v[4][0] || strlen(v[4])>=sizeof c->session) { snprintf(e,n,"ID, port, session ou total invalide"); return 0; }
     strcpy(c->session,v[4]);
-    for(int k=6;k<CHAMPS;k++) if(v[k][0] && !config_pair(c,v[k])) { snprintf(e,n,"Adresse du pair distant %d invalide ou dupliquee",k-5); return 0; }
+    for(int k=6;k<CHAMPS;k++) if(v[k][0] && !config_pair(c,v[k])) { snprintf(e,n,"Pair distant %d : PC introuvable, saisie invalide ou ID en double",k-5); return 0; }
     return config_valide(c,e,n);
 }
 int ihm_configurer(IHM *i,Config *c) {

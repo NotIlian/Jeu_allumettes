@@ -8,9 +8,9 @@ A la main, l'executer dans PowerShell administrateur :
   .\ouvrir_reseau.ps1 -Supprimer               retire la configuration
   .\ouvrir_reseau.ps1 -WhatIf                  affiche sans rien modifier
   .\ouvrir_reseau.ps1 -Auto                    configure si besoin, en demandant l'accord de Windows
-  .\ouvrir_reseau.ps1 -Adresse                 affiche seulement l'adresse de ce PC
+  .\ouvrir_reseau.ps1 -Adresse                 affiche seulement l'adresse et le nom de ce PC
 
-A relancer si l'adresse de WSL ou du PC change (apres un redemarrage).
+L'adresse du PC peut changer librement. A relancer seulement si celle de WSL change.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -28,6 +28,7 @@ $admin = $identite.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrat
 if (-not $admin -and -not $WhatIfPreference -and -not $Auto -and -not $Adresse) { throw 'Relancez ce script dans PowerShell en tant qu''administrateur.' }
 
 $regle = "Jeu allumettes $Port"
+$reglePing = 'Autoriser ping reseau local'  # conservee par -Supprimer : elle peut servir a autre chose
 $vmWsl = '{40E0AC32-46A5-458A-A0B2-2B479E8F2E90}'  # identifiant de WSL pour le pare-feu Hyper-V
 
 # Adresse IPv4 de la carte qui mene a la box (Wi-Fi ou Ethernet).
@@ -36,11 +37,23 @@ $route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' |
     Select-Object -First 1
 if (-not $route) { throw 'Aucune connexion reseau trouvee.' }
 $ipPC = (Get-NetIPAddress -InterfaceIndex $route.InterfaceIndex -AddressFamily IPv4 | Select-Object -First 1).IPAddress
-if ($Adresse) { Write-Output $ipPC; return }
+$nomPC = [Net.Dns]::GetHostName()
+if ($Adresse) { Write-Output "$ipPC $nomPC"; return }
+$ecoute = '0.0.0.0'  # toutes les cartes : reste valable si l'IP du PC change ou si le Wi-Fi demarre tard
 
+# Redirections de ce port vers le meme port de WSL (reseau prive 172.16.0.0/12).
+function Get-Redirection {
+    $relais = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\PortProxy\v4tov4\tcp' -ErrorAction SilentlyContinue
+    if (-not $relais) { return }
+    $relais.PSObject.Properties | Where-Object { $_.Name -match "^[^/]+/$Port$" -and $_.Value -match "^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+/$Port$" } |
+        ForEach-Object { [pscustomobject]@{ Ecoute = $_.Name.Split('/')[0]; Cible = $_.Value.Split('/')[0] } }
+}
 function Remove-ConfigJeu {
-    if ($PSCmdlet.ShouldProcess("${ipPC}:$Port et regle '$regle'", 'Retirer l''ancienne configuration')) {
-        $null = netsh interface portproxy delete v4tov4 listenaddress=$ipPC listenport=$Port
+    if ($PSCmdlet.ShouldProcess("port $Port et regle '$regle'", 'Retirer l''ancienne configuration')) {
+        # Retire aussi les redirections du meme port laissees par une ancienne adresse du PC.
+        foreach ($r in Get-Redirection) {
+            $null = netsh interface portproxy delete v4tov4 listenaddress=$($r.Ecoute) listenport=$Port
+        }
         Get-NetFirewallRule -DisplayName $regle -ErrorAction SilentlyContinue | Remove-NetFirewallRule
         if (Get-Command Get-NetFirewallHyperVRule -ErrorAction SilentlyContinue) {
             Get-NetFirewallHyperVRule -ErrorAction SilentlyContinue | Where-Object DisplayName -eq $regle | Remove-NetFirewallHyperVRule
@@ -66,14 +79,29 @@ if ($mode -eq 'nat') {
     $ipWsl = $Matches[1]
 }
 
+# Apres un redemarrage, Windows garde la redirection en memoire mais ne l'active pas
+# toujours. Seule l'ecoute reelle du port compte.
+function Test-Ecoute {
+    $ecoutes = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
+    return @($ecoutes | Where-Object { "$($_.Address)" -eq $ecoute -and $_.Port -eq $Port }).Count -gt 0
+}
+function Wait-Ecoute {
+    foreach ($essai in 1..10) { if (Test-Ecoute) { return $true }; Start-Sleep -Milliseconds 300 }
+    return $false
+}
+
 # Lecture du registre : possible sans droits administrateur et independante de la langue.
-function Test-ConfigJeu {
-    if ($ipWsl) {
-        $relais = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\PortProxy\v4tov4\tcp' -ErrorAction SilentlyContinue
-        if (-not $relais -or $relais."$ipPC/$Port" -ne "$ipWsl/$Port") { return $false }
-    }
+function Get-RegleActive([string]$Nom) {
     $cles = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules'
-    $regles = @($cles.PSObject.Properties | ForEach-Object { "$($_.Value)" } | Where-Object { $_.Contains("|Name=$regle|") -and $_ -match '\|Active=TRUE\|' })
+    return @($cles.PSObject.Properties | ForEach-Object { "$($_.Value)" } | Where-Object { $_.Contains("|Name=$Nom|") -and $_ -match '\|Active=TRUE\|' })
+}
+function Test-ConfigJeu {
+    if (-not (Get-RegleActive $reglePing)) { return $false }
+    if ($ipWsl) {
+        if (-not (Get-Redirection | Where-Object { $_.Ecoute -eq $ecoute -and $_.Cible -eq $ipWsl })) { return $false }
+        if (-not (Test-Ecoute)) { return $false }
+    }
+    $regles = @(Get-RegleActive $regle)
     foreach ($p in $protocoles) {
         $numero = @{ TCP = 6; UDP = 17 }[$p]
         $texte = @($regles | Where-Object { $_ -match "\|Protocol=$numero\|" }) -join ''
@@ -98,9 +126,13 @@ if ($Auto) {
 
 Remove-ConfigJeu
 if ($ipWsl) {
-    if ($PSCmdlet.ShouldProcess("${ipPC}:$Port vers ${ipWsl}:$Port", 'Rediriger le port TCP')) {
-        $sortie = netsh interface portproxy add v4tov4 listenaddress=$ipPC listenport=$Port connectaddress=$ipWsl connectport=$Port
+    if ($PSCmdlet.ShouldProcess("${ecoute}:$Port vers ${ipWsl}:$Port", 'Rediriger le port TCP')) {
+        $sortie = netsh interface portproxy add v4tov4 listenaddress=$ecoute listenport=$Port connectaddress=$ipWsl connectport=$Port
         if ($LASTEXITCODE -ne 0) { throw "Echec de la redirection : $sortie" }
+        if (-not (Wait-Ecoute)) {
+            Restart-Service iphlpsvc -Force  # service Windows qui execute les redirections
+            if (-not (Wait-Ecoute)) { throw "Windows n'ecoute pas sur le port $Port malgre la redirection." }
+        }
     }
 }
 foreach ($p in $protocoles) {
@@ -113,4 +145,7 @@ foreach ($p in $protocoles) {
         }
     }
 }
-Write-Output "Sur l'autre PC, saisir comme pair : ID_DE_CE_PC@${ipPC}:$Port"
+if (-not (Get-RegleActive $reglePing) -and $PSCmdlet.ShouldProcess('ping depuis LocalSubnet', 'Autoriser dans le pare-feu Windows')) {
+    $null = New-NetFirewallRule -DisplayName $reglePing -Direction Inbound -Protocol ICMPv4 -IcmpType 8 -RemoteAddress LocalSubnet -Action Allow
+}
+Write-Output "Sur l'autre PC, saisir comme pair : ID_DE_CE_PC@${nomPC}:$Port (ou @${ipPC}:$Port)"

@@ -28,23 +28,34 @@ Jeu des allumettes écrit en C sous Linux, avec une interface graphique X11 et u
 - [16. Analyse avec Wireshark](#16-analyse-avec-wireshark)
 - [17. Sécurité et limites](#17-sécurité-et-limites)
 - [18. Dépannage](#18-dépannage)
-- [19. Sources et état du projet](#19-sources-et-état-du-projet)
+- [19. Modifications récentes et état du projet](#19-modifications-récentes-et-état-du-projet)
 
 ## 1. Objectif et cahier des charges
 
 Ce projet s'inscrit dans le cadre du [sujet de réseaux 2026–2027](PROJET-RES-2026-2027-P2P.pdf). Il consiste à adapter un jeu à une architecture distribuée, puis à étudier les échanges réseau et les vulnérabilités associées.
 
-| Exigence du sujet | Réalisation |
-| --- | --- |
-| Même programme sur tous les pairs | Un seul `main.out`, configurable au lancement |
-| Aucun serveur central | Chaque pair assure les rôles client et serveur en TCP ; émission et réception en UDP |
-| Mise en relation sans serveur | Saisie manuelle des identifiants, IPv4 et ports |
-| Copie locale du jeu | Structure `Jeu` indépendante dans chaque processus |
-| Validation des actions | Contrôle du tour, de l'auteur, de la prise et de l'état |
-| Cohérence des copies | Historique, empreintes et confirmations applicatives |
-| Deux pairs en TCP et UDP | Deux modes implémentés |
-| Plusieurs pairs | Jusqu'à huit pairs, joueurs et spectateurs compris |
-| Analyse Wireshark et vulnérabilités | Procédure et scénarios documentés ; captures réseau réelles et rapport à compléter |
+### Conformité au sujet
+
+« Fait » signifie : présent dans le code et vérifié par un test. Les étapes citées sont celles du [protocole de validation](#154-protocole-de-validation).
+
+| Consigne du sujet | Réalisation | État | Vérification |
+| --- | --- | --- | --- |
+| Un seul programme, à la fois client et serveur | Même `main.out` partout ; chaque pair attend et contacte les autres | Fait | Étapes 2 et 3 |
+| IP et port des pairs fournis au lancement, sans serveur | Option `--peer ID@IP:PORT` ou menu | Fait | Étapes 2 et 3 |
+| Copie locale de l'état, affichée au joueur | Une structure `Jeu` par processus | Fait | Étapes 2 et 3 |
+| Vérification de chaque action : règles et tour | Contrôle dans `recevoir()` avant d'appliquer le coup | Fait | Étapes 1 et 4 |
+| Copies identiques, divergence détectable | Empreinte de l'état à chaque tour, confirmations `STATE` | Fait | Étapes 1 à 3 |
+| Deux pairs en TCP sous Linux | `P2P/tcp.c` | Fait | Étapes 1 et 2 |
+| Deux pairs en UDP sous Linux | `P2P/udp.c` | Fait | Étapes 1 et 3 |
+| Plusieurs pairs à la fois | Jusqu'à 8 pairs, joueurs et spectateurs | Fait | Étapes 1 et 5 |
+| Code `.c` et Makefile | Présents dans le dépôt | Fait | Étape 1 |
+| Traces capturées et analysées avec Wireshark | Un match TCP réel est capturé ; il manque la capture UDP et l'analyse | **À compléter** | Étape 6 |
+| Rapport | Le README fournit la matière, le rapport n'est pas écrit | **À faire** | — |
+| Deux exploitations tirées des traces | Scénarios en section 17, à relier aux traces réelles | **À compléter** | Étape 6 |
+| Fichier nommé `Readme.txt` | Seul `README.md` existe | **À faire** | Avant le rendu Moodle |
+| Travail en binôme, jeu non pris par un autre groupe | Ne se vérifie pas dans le code | **À confirmer** | Document partagé de la promotion |
+
+Le sujet n'impose ni deux ordinateurs physiques, ni deux ports différents. Deux ports sont nécessaires seulement quand deux pairs tournent sur la même machine.
 
 Le choix de X11, le format des messages V1, les valeurs des temporisations et les limites de capacité sont des décisions d'implémentation, pas des exigences supplémentaires du sujet.
 
@@ -92,9 +103,7 @@ Pour lancer directement le jeu : `make run`. Pour afficher les possibilités : `
 | `make` / `make all` | Compile et lie les modules du jeu |
 | `make -j4` | Compile avec quatre tâches parallèles |
 | `make run` | Compile si nécessaire et ouvre l'IHM |
-| `make console` | Jeu local à deux joueurs dans le terminal |
-| `make test` | Tests unitaires de la logique |
-| `make test-network` | Tests réseau automatisés avec Python |
+| `./main.out --console` | Jeu local à deux joueurs dans le terminal |
 | `make list` | Liste les sources, en-têtes et chemins d'inclusion |
 | `make clean` | Supprime récursivement les fichiers `.o` et `.d` |
 | `make mproper` | Supprime en plus les exécutables `.out` et `.exe` |
@@ -117,7 +126,7 @@ Lancer `./main.out` sans argument. Choisir **Local**, **P2P TCP** ou **P2P UDP**
 | Allumettes | 1 à 60 |
 | Nom de session | 1 à 31 caractères : lettres, chiffres, `_` ou `-` |
 | Nombre total de pairs N | J à 8, spectateurs compris |
-| Pairs distants | Une entrée `ID@IPv4:PORT` pour chaque autre pair |
+| Pairs distants | Une entrée `ID@PC:PORT` pour chaque autre pair ; `PC` est un nom ou une IPv4 |
 
 Les identifiants doivent être uniques et consécutifs de 1 à N. Ne pas saisir son propre pair dans les champs distants. Tous les participants doivent utiliser le même mode, le même nom de session, les mêmes nombres J, N et d'allumettes, ainsi qu'une association cohérente entre identifiants et adresses. Préférer un nouveau nom de session pour chaque partie.
 
@@ -141,7 +150,7 @@ En réseau, attendre la synchronisation initiale. Pour rejouer, quitter et relan
 | `--local`, `--tcp`, `--udp` | Sélection du mode |
 | `--id N` | Identifiant local (1 par défaut) |
 | `--port N` | Port local (5000 par défaut) |
-| `--peer ID@IPv4:PORT` | Pair distant ; répéter l'option pour chacun |
+| `--peer ID@PC:PORT` | Pair distant, nom du PC ou IPv4 ; répéter l'option pour chacun |
 | `--players N` | Nombre de joueurs (2 par défaut) |
 | `--matches N` | Nombre d'allumettes (10 par défaut) |
 | `--total N` | Nombre total de pairs ; déduit de la liste des pairs distants + 1 si absent |
@@ -191,12 +200,12 @@ Ouvrir deux terminaux dans le même environnement Linux/WSL. L'adresse `127.0.0.
 
 Le jeu détecte au démarrage s'il tourne sous Linux natif (Ubuntu, Debian...), WSL 1 ou WSL 2, ainsi que le mode réseau de WSL. Le résultat est affiché dans le menu. La même commande s'utilise partout ; seule la préparation change :
 
-| Système de l'ordinateur | Adresse à donner à l'autre joueur | Préparation |
+| Système de l'ordinateur | Nom ou adresse à donner à l'autre joueur | Préparation |
 | --- | --- | --- |
-| Linux natif | Celle de `ip -4 addr` | Ouvrir le port si un pare-feu est actif (UFW ci-dessous) |
-| WSL (1 ou 2) | Celle de **Windows**, affichée dans le menu (« Votre adresse ») | Aucune : cliquer sur **Oui** quand Windows le demande |
+| Linux natif | Celui affiché dans le menu (« Votre PC ») | Ouvrir le port si un pare-feu est actif (UFW ci-dessous) |
+| WSL (1 ou 2) | Celui de **Windows**, affiché dans le menu (« Votre PC ») | Aucune : cliquer sur **Oui** quand Windows le demande |
 
-**Il suffit de lancer `make run` sur chaque PC**, de choisir P2P TCP et de saisir l'adresse de l'autre. Sous WSL, au démarrage de la partie, le jeu vérifie la configuration de Windows. S'il manque quelque chose, il appelle `windows/ouvrir_reseau.ps1`, qui redirige le port vers WSL et l'autorise dans le pare-feu, uniquement pour les adresses des pairs saisis. Windows demande alors une confirmation administrateur ; elle ne revient que si une adresse ou le port change. Avec `--headless`, le jeu affiche seulement un conseil.
+**Il suffit de lancer `make run` sur chaque PC**, de choisir P2P TCP et de saisir le **nom** de l'autre, par exemple `2@LeGoat:5000`. Le jeu cherche son adresse IP à chaque lancement : rien n'est à changer si elle a changé. Une adresse IP reste acceptée, si le réseau ne connaît pas le nom. Sous WSL, au démarrage de la partie, le jeu vérifie la configuration de Windows. S'il manque quelque chose, il appelle `windows/ouvrir_reseau.ps1`, qui redirige le port vers WSL et l'autorise dans le pare-feu, pour le réseau local seulement. Ces réglages ne dépendent ni de l'IP de ce PC, ni de celle des autres. Il autorise aussi le ping depuis le réseau local, et réactive la redirection si Windows ne l'a pas fait après un redémarrage. Windows demande alors une confirmation administrateur ; elle ne revient que si le port ou l'adresse interne de WSL change, ou si la redirection n'est plus active. Avec `--headless`, le jeu affiche seulement un conseil.
 
 Le script s'utilise aussi à la main, dans PowerShell **administrateur** :
 
@@ -204,15 +213,15 @@ Le script s'utilise aussi à la main, dans PowerShell **administrateur** :
 powershell -ExecutionPolicy Bypass -File windows\ouvrir_reseau.ps1 -Port 5000
 ```
 
-Options : `-Autre IP` pour n'autoriser qu'un PC (sinon tout le réseau local), `-Supprimer` pour tout retirer, `-WhatIf` pour simuler.
+Options : `-Autre IP` pour n'autoriser qu'un PC (sinon tout le réseau local), `-Supprimer` pour retirer la redirection et la règle du port (la règle ping est conservée), `-WhatIf` pour simuler.
 
-Exemple fictif : PC1 = `192.168.1.10`, PC2 = `192.168.1.11`. Remplacer ces valeurs par les véritables adresses.
+En ligne de commande, avec des noms de PC à adapter (`PC1`, `PC2`) :
 
 ```bash
 # PC1
-./main.out --tcp --id 1 --port 5000 --peer 2@192.168.1.11:5000 --session LAN1
+./main.out --tcp --id 1 --port 5000 --peer 2@PC2:5000 --session LAN1
 # PC2
-./main.out --tcp --id 2 --port 5000 --peer 1@192.168.1.10:5000 --session LAN1
+./main.out --tcp --id 2 --port 5000 --peer 1@PC1:5000 --session LAN1
 ```
 
 Pour UDP, remplacer `--tcp` par `--udp` sur les deux ordinateurs et changer la session. Le même port est possible sur deux machines différentes. Le pare-feu doit autoriser les échanges entrants sur le port choisi. Exemple si UFW est actif et que le LAN de confiance est réellement `192.168.1.0/24` :
@@ -224,7 +233,7 @@ sudo ufw allow from 192.168.1.0/24 to any port 5000 proto udp
 
 Adapter le sous-réseau. Ne pas ouvrir les ports vers Internet.
 
-Limites sous WSL 2 en mode NAT (le mode par défaut, et le seul des deux disponible sous Windows 10) : **UDP entre deux PC ne fonctionne pas**, utiliser TCP. Windows relaie les connexions entrantes et masque leur IP d'origine ; en TCP, le jeu accepte donc aussi l'adresse de Windows vue de WSL. Le contrôle de l'IP source repose alors sur le pare-feu Windows. Sous Windows 11 22H2 ou plus récent, le mode `mirrored` évite ce relais. Les tests sur deux PC physiques restent à réaliser.
+Limites sous WSL 2 en mode NAT (le mode par défaut, et le seul des deux disponible sous Windows 10) : **UDP entre deux PC ne fonctionne pas**, utiliser TCP. Windows relaie les connexions entrantes et masque leur IP d'origine ; en TCP, le jeu accepte donc aussi l'adresse de Windows vue de WSL. Le contrôle de l'IP source repose alors sur le pare-feu Windows. Sous Windows 11 22H2 ou plus récent, le mode `mirrored` évite ce relais. Un match TCP complet entre deux PC sous WSL 2 a été réussi le 25/12/2026.
 
 ### 4.6. Trois joueurs et un spectateur
 
@@ -781,7 +790,7 @@ Les tableaux ci-dessous inventorient les fonctions C de la version fournie, y co
 | --- | --- |
 | `config_defaut(Config*)` | Définit Local, ID 1, port 5000, deux joueurs, dix allumettes, total 2, session `partie1`. |
 | `config_nombre(const char*, int min, int max, int *out)` | Vérifie que la chaîne contient uniquement des chiffres et que sa conversion `strtol()` respecte les bornes ; écrit le résultat via `out`. |
-| `config_pair(Config*, const char*)` | Découpe `ID@IPv4:PORT`, vérifie l'IPv4 avec `inet_pton()`, refuse un ID déjà renseigné et remplit le tableau. |
+| `config_pair(Config*, const char*)` | Découpe `ID@PC:PORT`, vérifie l'IPv4 avec `inet_pton()` ou cherche celle du PC nommé avec `getaddrinfo()` (`NOM`, puis `NOM.local`), refuse un ID déjà renseigné et remplit le tableau. |
 | `config_valide(const Config*, char *erreur, unsigned taille)` | Vérifie la configuration globale, les identifiants consécutifs, les adresses distantes dupliquées et la session ; renvoie un texte explicatif en cas d'erreur. |
 
 ### 13.4. `P2P/protocole.c`
@@ -928,7 +937,7 @@ Le nettoyage est récursif, y compris pour les objets orphelins. Le Makefile con
 ### 15.1. Tests unitaires
 
 ```bash
-make test
+gcc -Wall -I. -o /tmp/test_jeu tests/test_jeu.c Allumette/alumette.c && /tmp/test_jeu
 ```
 
 `tests/test_jeu.c` utilise `assert()` pour vérifier l'initialisation, les bornes de 1 à 60, les prises de 0 et 4 refusées, les coups hors tour, le dépassement du nombre restant, le changement de joueur, la victoire, l'interdiction de jouer après la fin et une partie à trois joueurs.
@@ -936,13 +945,13 @@ make test
 `tests/test_environnement.c` vérifie la détection du système à partir d'exemples de noyaux Linux, WSL 1 et WSL 2 :
 
 ```bash
-gcc -Wall -I. -o /tmp/test_env tests/test_environnement.c P2P/environnement.c && /tmp/test_env
+gcc -Wall -I. -o /tmp/test_env tests/test_environnement.c P2P/environnement.c P2P/config.c && /tmp/test_env
 ```
 
 ### 15.2. Tests d'intégration réseau
 
 ```bash
-make test-network
+make && python3 tests/test_reseau.py
 ```
 
 `tests/test_reseau.py` lance des instances réelles de `main.out` en mode `--headless`, avec des sockets sur l'interface loopback, puis compare leurs journaux. Les fonctions principales du banc de test sont :
@@ -975,12 +984,60 @@ Le fichier [captures/tests_reseau.txt](captures/tests_reseau.txt) contient les r
 
 Les empreintes correspondent aux sessions et actions de ces tests, pas à une valeur universelle. Les captures graphiques sont disponibles dans `captures/` : menu, deux vues avant/après un coup et victoire. Elles proviennent des essais X11 de la version fournie. Elles ne constituent pas des captures de paquets réseau.
 
-| Validation complémentaire | Statut |
+### 15.4. Protocole de validation
+
+Ce protocole vérifie les consignes du sujet une par une. Les étapes 2 à 4 utilisent deux terminaux Linux ou WSL sur le même PC. Retirer `--headless` pour jouer avec la fenêtre graphique, par exemple pour les copies d'écran du rapport.
+
+**Étape 1 — Compilation et tests automatiques.** Lancer `make mproper && make`, puis les commandes des sections 15.1 et 15.2. Attendu : aucune erreur, uniquement des lignes `OK` et `Tous les tests du jeu sont passes.`
+
+**Étape 2 — Deux pairs en TCP.**
+
+```bash
+# Terminal 1
+./main.out --tcp --headless --id 1 --port 5000 --peer 2@127.0.0.1:5001 --session valTCP
+# Terminal 2
+./main.out --tcp --headless --id 2 --port 5001 --peer 1@127.0.0.1:5000 --session valTCP
+```
+
+1. Avant de lancer le terminal 2, le terminal 1 affiche `Attente pairs : 0/1` : aucun coup n'est possible seul.
+2. Une fois les deux lancés, saisir chacun son tour `3` (J1), `3` (J2), `2` (J1), `1` (J2), `1` (J1).
+3. Attendu des deux côtés : `restantes=0`, `gagnant=1`, `Partie terminee, etats identiques` et **la même valeur `hash`**.
+
+**Étape 3 — Deux pairs en UDP.** Refaire l'étape 2 avec `--udp` et `--session valUDP`. Résultat attendu identique.
+
+**Étape 4 — Actions refusées et pannes.** À faire en TCP puis en UDP, avec une nouvelle session à chaque essai.
+
+| Action | Résultat attendu |
 | --- | --- |
-| Deux ordinateurs physiques sur un LAN | À réaliser |
-| WSL2 entre deux machines avec pare-feu réel | À réaliser |
-| Captures TCP et UDP Wireshark | À réaliser |
-| Rapport final avec analyse des traces réelles | À réaliser |
+| J2 saisit `1` alors que c'est à J1 | `REFUS action locale`, état inchangé |
+| J1 saisit `4` | `REFUS action locale`, état inchangé |
+| J2 quitte avec `q` | J1 affiche `Pair a quitte (pair 2)` |
+| J2 est arrêté brutalement (`kill -9`) | Après environ 3,5 s, J1 affiche `Attente pairs : 0/1` et ne peut plus jouer |
+| J2 est lancé avec `--matches 12` | `Configuration differente` |
+
+Ces refus ont lieu chez le joueur lui-même. Le refus d'un coup hors tour **reçu d'un pair malveillant** est vérifié en UDP à l'étape 1, par `faux_pair_udp()`, qui envoie de faux messages.
+
+**Étape 5 — Plusieurs pairs.** Lancer les quatre commandes de la section 4.6. Attendu : les trois joueurs jouent à tour de rôle, le spectateur suit la partie sans pouvoir jouer, et les quatre `hash` sont identiques.
+
+**Étape 6 — Traces Wireshark.** Lancer la capture avant les pairs, puis refaire les étapes 2 et 3 :
+
+```bash
+sudo apt install tcpdump
+sudo tcpdump -i lo -w captures/tcp.pcap 'tcp port 5000 or tcp port 5001'
+sudo tcpdump -i lo -w captures/udp.pcap 'udp port 5000 or udp port 5001'
+```
+
+Arrêter chaque capture avec Ctrl+C et l'ouvrir dans Wireshark. Relever au minimum : l'établissement d'une connexion TCP, un message `MOVE`, les `STATE` qui le confirment, et ce qu'un observateur lit en clair. S'appuyer sur ces éléments pour les deux scénarios d'attaque du rapport.
+
+**Étape 7 — Deux ordinateurs (facultatif, non exigé par le sujet).** Suivre la section 4.5 en TCP. Attendu : même résultat qu'à l'étape 2.
+
+| Étape | Dernier résultat |
+| --- | --- |
+| 1 | Réussie le 25/12/2026 sous WSL 2 (Ubuntu 24.04), sans `make mproper` |
+| 2, 3 et 4 | Réussies le 25/12/2026 en TCP et en UDP, commandes envoyées par un script |
+| 5 | Réussie par le test automatique (3 joueurs et 1 spectateur) ; à refaire à la main |
+| 6 | Commencée : match TCP entre deux PC capturé le 25/12/2026 ; capture UDP et analyse à réaliser |
+| 7 | Réussie le 25/12/2026 en TCP entre deux PC sous WSL 2 : 4 coups, victoire de J2, même `hash` final `ce82506a` des deux côtés |
 
 ## 16. Analyse avec Wireshark
 
@@ -1029,7 +1086,7 @@ Limite : les empreintes FNV-1a sont publiques et calculables. Un pair peut menti
 
 ### 17.2. Scénario B — Écoute et usurpation de pair
 
-Les messages circulent en clair. Un observateur ayant accès aux échanges peut lire les noms de session, les identifiants et les coups. Les contrôles d'IPv4 et, en UDP, de port source, ne constituent pas une authentification cryptographique. En TCP, des pairs partageant une même IPv4 ne sont pas distingués par ce contrôle d'adresse seul.
+Les messages circulent en clair. Un observateur ayant accès aux échanges peut lire les noms de session, les identifiants et les coups. Les contrôles d'IPv4 et, en UDP, de port source, ne constituent pas une authentification cryptographique. En TCP, des pairs partageant une même IPv4 ne sont pas distingués par ce contrôle d'adresse seul. Sous WSL 2 en NAT, ce contrôle est encore plus faible : toute connexion TCP relayée par Windows est acceptée, quelle que soit son origine.
 
 Un message contradictoire présenté comme provenant d'un pair connu, s'il franchit ces contrôles, peut déclencher le blocage de la partie ; un `QUIT` ou `ERROR` accepté peut également interrompre la progression. Le test de divergence fourni montre le blocage du protocole face à une confirmation incompatible, mais ne démontre pas une usurpation réseau externe réussie.
 
@@ -1047,7 +1104,7 @@ Un message contradictoire présenté comme provenant d'un pair connu, s'il franc
 
 ### 17.4. Limites de conception
 
-- IPv4 uniquement ; pas de découverte automatique, NAT traversal ou relais Internet.
+- IPv4 uniquement ; pas de découverte automatique des joueurs (le nom ou l'IP de chaque PC est saisi), NAT traversal ou relais Internet.
 - Maximum 8 pairs, 60 allumettes, 31 caractères pour une session ; l'IHM n'est pas redimensionnable.
 - Toutes les adresses doivent être connues avant le démarrage. Pas de connexion dynamique d'un nouveau joueur ou spectateur.
 - Chaque spectateur participe aux confirmations : son absence peut bloquer le jeu.
@@ -1071,11 +1128,27 @@ Ce projet vise un réseau local pédagogique de confiance, pas un service Intern
 | `Configuration differente` | Harmoniser joueurs, total et nombre initial, puis redémarrer. |
 | `Divergence d'etat` | Fermer toutes les instances et relancer une nouvelle session. Conserver les journaux pour l'analyse. |
 | Boutons grisés | Ce n'est pas le tour local, une synchronisation manque, le pair est spectateur ou la partie est terminée. |
-| Une IP distante ne répond pas sous WSL2 | Utiliser TCP et l'adresse « Votre adresse » du menu de l'autre PC, et accepter la demande de Windows (voir 4.5). Tester d'abord `127.0.0.1`. |
+| Une IP distante ne répond pas sous WSL2 | Utiliser TCP et le nom ou l'adresse « Votre PC » du menu de l'autre PC, et accepter la demande de Windows (voir 4.5). Tester d'abord `127.0.0.1`. |
 | Pas de handshake TCP dans Wireshark | Démarrer la capture avant les instances et sélectionner la bonne interface. |
 | Ancien exécutable encore présent | Lancer `make mproper` à la racine ; les répertoires cachés sont exclus du nettoyage. |
 
-## 19. Sources et état du projet
+## 19. Modifications récentes et état du projet
+
+### Modifications du 25 décembre 2026
+
+Problème de départ : deux PC sous Windows avec WSL 2 ne pouvaient pas jouer ensemble. WSL 2 est isolé derrière Windows (NAT) : l'autre PC ne pouvait pas joindre le jeu, et une connexion relayée par Windows était refusée, car son adresse source n'était pas celle du pair.
+
+| Modification | Fichiers |
+| --- | --- |
+| Détection de Linux natif, WSL 1 ou WSL 2 et du mode réseau | `P2P/environnement.c`, `P2P/environnement.h` |
+| En TCP sous WSL 2 NAT, acceptation des connexions relayées par Windows | `P2P/tcp.c`, `P2P/p2p.c`, `P2P/transport.c`, `P2P/transport.h` |
+| Ouverture automatique du port dans Windows, après accord de l'utilisateur | `windows/ouvrir_reseau.ps1`, `main.c` |
+| Système détecté, nom et adresse du PC affichés dans le menu ; avertissement UDP | `IHM/ihm.c`, `main.c` |
+| Nom de PC accepté à la place de l'IP, résolu à chaque lancement | `P2P/config.c` |
+| Tests de la détection et de la saisie des pairs | `tests/test_environnement.c` |
+| README : conformité, protocole de validation, remplacement de trois commandes `make` qui n'existaient pas | `README.md` |
+
+Ces modifications ne changent ni les règles, ni le format des messages, ni l'architecture sans serveur. Sous Linux natif, les contrôles d'adresse restent les mêmes. Le relais de Windows transmet seulement les octets : il ne connaît pas le jeu.
 
 ### Sources indiquées par le sujet
 
@@ -1097,8 +1170,9 @@ Ces références sont celles citées dans le sujet. Le code regroupe les rôles 
 - [x] Validation des coups et comparaison des états
 - [x] Tests unitaires et tests réseau sur loopback
 - [x] Documentation d'utilisation et description du code
-- [ ] Essais entre deux ordinateurs physiques
-- [ ] Captures Wireshark TCP et UDP
+- [x] Match TCP entre deux ordinateurs physiques
+- [x] Capture Wireshark TCP
+- [ ] Capture Wireshark UDP
 - [ ] Analyse des traces et rapport final pour Moodle
 
 Pour le dépôt GitHub, ce `README.md` constitue la documentation unique. Le sujet demande toutefois un fichier `Readme.txt` pour le rendu Moodle : si cette exigence de nommage est stricte, fournir lors du rendu une version texte issue de cette même documentation, sans maintenir deux README divergents dans le dépôt.

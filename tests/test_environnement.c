@@ -1,4 +1,5 @@
 #include "P2P/environnement.h"
+#include "P2P/config.h"
 #include <arpa/inet.h>
 #include <assert.h>
 #include <stdio.h>
@@ -15,6 +16,11 @@ int main(void)
     assert(passerelle_depuis_ligne("eth0\t00000000\t018014AC\t0003\t0\t0\t0\t00000000\n")==inet_addr("172.20.128.1"));
     assert(passerelle_depuis_ligne("eth0\t008014AC\t00000000\t0001\t0\t0\t0\t00F0FFFF\n")==0);
     assert(passerelle_depuis_ligne("Iface\tDestination\tGateway\tFlags\n")==0);
+    Config c; config_defaut(&c);
+    assert(config_pair(&c,"2@localhost:5001") && !strcmp(c.pairs[1].ip,"127.0.0.1") && c.pairs[1].port==5001);
+    assert(config_pair(&c,"3@192.168.1.20:5000") && !strcmp(c.pairs[2].ip,"192.168.1.20"));
+    assert(!config_pair(&c,"4@192.168.1:5000") && !config_pair(&c,"4@:5000") && !config_pair(&c,"4@a b:5000"));
+    assert(!config_pair(&c,"4@0.0.0.0:5000") && !config_pair(&c,"2@localhost:5002"));
     const Environnement *e=environnement();
     assert(e==environnement() && e->libelle[0] && (e->nat || !e->passerelle));
     printf("OK environnement : %s\n",e->libelle);

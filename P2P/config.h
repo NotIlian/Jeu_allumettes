@@ -11,6 +11,7 @@ typedef struct {
     AdressePair pairs[MAX_PAIRS]; /* index = id - 1; entree locale inutilisee */
 } Config;
 void config_defaut(Config *c);
+/* s : ID@ADRESSE:PORT, ou ADRESSE est une IPv4 ou le nom d'un PC (resolu a chaque appel). */
 int config_pair(Config *c, const char *s);
 int config_valide(const Config *c, char *erreur, unsigned taille);
 int config_nombre(const char *s, int min, int max, int *out);

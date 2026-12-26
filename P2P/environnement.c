@@ -56,12 +56,13 @@ const Environnement *environnement(void) {
 }
 /* Lance ouvrir_reseau.ps1, situe a cote de l'executable. Les valeurs passent en arguments
    ($1, $2...) et ne sont jamais interpretees par le shell. sortie=-1 : sortie du jeu. */
-static pid_t lancer_script(const char *option,const char *port,int sortie) {
+static pid_t lancer_script(const char *option,const char *port,const char *pairs,int sortie) {
     static const char commande[]=
         "PS=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe; [ -x \"$PS\" ] || PS=powershell.exe\n"
         "F=$(wslpath -w \"$1\") || exit 1\n"
         "if [ \"$2\" = -Adresse ]; then exec \"$PS\" -NoProfile -ExecutionPolicy Bypass -File \"$F\" -Adresse </dev/null; fi\n"
-        "exec \"$PS\" -NoProfile -ExecutionPolicy Bypass -File \"$F\" -Auto -Port \"$3\" -Distribution \"$WSL_DISTRO_NAME\" </dev/null";
+        "set -- \"$2\" -Port \"$3\" ${4:+-Relais \"$4\"}\n"
+        "exec \"$PS\" -NoProfile -ExecutionPolicy Bypass -File \"$F\" \"$@\" -Distribution \"$WSL_DISTRO_NAME\" </dev/null";
     char chemin[PATH_MAX+32]; ssize_t n=readlink("/proc/self/exe",chemin,PATH_MAX-1);
     if(n<=0) return -1;
     chemin[n]=0; char *fin=strrchr(chemin,'/'); if(!fin) return -1;
@@ -70,13 +71,13 @@ static pid_t lancer_script(const char *option,const char *port,int sortie) {
     pid_t p=fork();
     if(p==0) {
         if(sortie>=0) { dup2(sortie,STDOUT_FILENO); close(sortie); }
-        execl("/bin/sh","sh","-c",commande,"sh",chemin,option,port,(char *)NULL); _exit(127);
+        execl("/bin/sh","sh","-c",commande,"sh",chemin,option,port,pairs,(char *)NULL); _exit(127);
     }
     return p;
 }
-int preparer_windows(int port) {
+int preparer_windows(int port,const char *pairs_udp,int demander) {
     char texte[16]; snprintf(texte,sizeof texte,"%d",port);
-    return environnement()->systeme!=SYS_LINUX && lancer_script("-Auto",texte,-1)>0;
+    return environnement()->systeme!=SYS_LINUX && lancer_script(demander?"-Auto":"-SansDemande",texte,pairs_udp,-1)>0;
 }
 const char *adresse_locale(void) {
     static char texte[96]; static int pret=0; char ip[INET_ADDRSTRLEN]="",nom[64]="";
@@ -84,7 +85,7 @@ const char *adresse_locale(void) {
     pret=1;
     if(environnement()->nat) {
         int tube[2]; char buf[128]=""; if(pipe(tube)) return texte;
-        pid_t p=lancer_script("-Adresse","",tube[1]); close(tube[1]);
+        pid_t p=lancer_script("-Adresse","","",tube[1]); close(tube[1]);
         size_t total=0; ssize_t n;
         while(total<sizeof buf-1 && (n=read(tube[0],buf+total,sizeof buf-1-total))>0) total+=(size_t)n;
         close(tube[0]); if(p>0) waitpid(p,NULL,0);

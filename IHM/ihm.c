@@ -221,7 +221,7 @@ static void afficher_config(IHM *i,Mode mode,char valeurs[CHAMPS][CHAMP_MAX],int
         texte(i,r.x+8,r.y+(r.h+i->normal->ascent-i->normal->descent)/2,s,focus==k&&selection&&actif?BLANC:actif?ENCRE:GRIS,i->normal);
     }
     texte(i,40,306,mode==MODE_LOCAL?"En local, seuls les joueurs et les allumettes sont necessaires.":"Tous les pairs doivent partager la session, les joueurs, le total et les allumettes.",GRIS,i->petit);
-    texte(i,40,321,mode==MODE_UDP&&env->nat?"WSL 2 NAT : UDP ne fonctionne que sur ce PC. Choisir TCP pour jouer entre deux PC.":"Meme PC : 2@127.0.0.1:5001. Autre PC : 2@NOM_DU_PC:5000, ou son IP a la place du nom.",GRIS,i->petit);
+    texte(i,40,321,"Meme PC : 2@127.0.0.1:5001. Autre PC : 2@NOM_DU_PC:5000, ou son IP a la place du nom.",GRIS,i->petit);
     char buf[128]; snprintf(buf,sizeof buf,"%s",erreur&&*erreur?erreur:"Clic : selection du champ. Tab : champ suivant.");
     while(strlen(buf)>0 && XTextWidth(i->petit,buf,(int)strlen(buf))>600) buf[strlen(buf)-1]=0;
     texte(i,40,610,buf,erreur&&*erreur?ROUGE:GRIS,i->petit); bouton(i,lancer,"Demarrer la partie",1,1);

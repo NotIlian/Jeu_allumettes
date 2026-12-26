@@ -233,7 +233,12 @@ sudo ufw allow from 192.168.1.0/24 to any port 5000 proto udp
 
 Adapter le sous-réseau. Ne pas ouvrir les ports vers Internet.
 
-Limites sous WSL 2 en mode NAT (le mode par défaut, et le seul des deux disponible sous Windows 10) : **UDP entre deux PC ne fonctionne pas**, utiliser TCP. Windows relaie les connexions entrantes et masque leur IP d'origine ; en TCP, le jeu accepte donc aussi l'adresse de Windows vue de WSL. Le contrôle de l'IP source repose alors sur le pare-feu Windows. Sous Windows 11 22H2 ou plus récent, le mode `mirrored` évite ce relais. Un match TCP complet entre deux PC sous WSL 2 a été réussi le 25/12/2026.
+**TCP et UDP sous WSL 2 en mode NAT** (le mode par défaut, et le seul des deux disponible sous Windows 10) :
+
+- **TCP** : Windows relaie les connexions entrantes et masque leur IP d'origine ; le jeu accepte donc aussi l'adresse de Windows vue de WSL. Le contrôle de l'IP source repose alors sur le pare-feu Windows.
+- **UDP** : Windows ne sait pas rediriger UDP. Le jeu lance donc un petit relais, `windows/relais_udp.ps1`, dans les deux sens. Il ne transmet que les datagrammes échangés avec les pairs saisis, sans modifier les messages, et indique au jeu l'IP et le port d'origine, qui restent contrôlés. Il s'arrête avec le jeu. Sur le réseau, les datagrammes ont donc la même forme que sous Linux natif.
+
+ Sous Windows 11 22H2 ou plus récent, le mode `mirrored` évite ce relais. Un match TCP complet entre deux PC sous WSL 2 a été réussi le 25/12/2026 ; le match UDP entre deux PC reste à essayer.
 
 ### 4.6. Trois joueurs et un spectateur
 
@@ -294,7 +299,8 @@ Jeu_allumettes/
 │   ├── test_jeu.c
 │   └── test_reseau.py
 ├── windows/
-│   └── ouvrir_reseau.ps1
+│   ├── ouvrir_reseau.ps1
+│   └── relais_udp.ps1
 ├── captures/
 │   ├── 01_menu_tcp.png ... 07_victoire_tcp.png
 │   └── tests_reseau.txt
@@ -1029,7 +1035,7 @@ sudo tcpdump -i lo -w captures/udp.pcap 'udp port 5000 or udp port 5001'
 
 Arrêter chaque capture avec Ctrl+C et l'ouvrir dans Wireshark. Relever au minimum : l'établissement d'une connexion TCP, un message `MOVE`, les `STATE` qui le confirment, et ce qu'un observateur lit en clair. S'appuyer sur ces éléments pour les deux scénarios d'attaque du rapport.
 
-**Étape 7 — Deux ordinateurs (facultatif, non exigé par le sujet).** Suivre la section 4.5 en TCP. Attendu : même résultat qu'à l'étape 2.
+**Étape 7 — Deux ordinateurs (facultatif, non exigé par le sujet).** Suivre la section 4.5 en TCP puis en UDP. Attendu : même résultat qu'à l'étape 2.
 
 | Étape | Dernier résultat |
 | --- | --- |
@@ -1037,7 +1043,7 @@ Arrêter chaque capture avec Ctrl+C et l'ouvrir dans Wireshark. Relever au minim
 | 2, 3 et 4 | Réussies le 25/12/2026 en TCP et en UDP, commandes envoyées par un script |
 | 5 | Réussie par le test automatique (3 joueurs et 1 spectateur) ; à refaire à la main |
 | 6 | Commencée : match TCP entre deux PC capturé le 25/12/2026 ; capture UDP et analyse à réaliser |
-| 7 | Réussie le 25/12/2026 en TCP entre deux PC sous WSL 2 : 4 coups, victoire de J2, même `hash` final `ce82506a` des deux côtés |
+| 7 | Réussie le 25/12/2026 en TCP entre deux PC sous WSL 2 : 4 coups, victoire de J2, même `hash` final `ce82506a` des deux côtés ; UDP à essayer |
 
 ## 16. Analyse avec Wireshark
 
@@ -1128,13 +1134,13 @@ Ce projet vise un réseau local pédagogique de confiance, pas un service Intern
 | `Configuration differente` | Harmoniser joueurs, total et nombre initial, puis redémarrer. |
 | `Divergence d'etat` | Fermer toutes les instances et relancer une nouvelle session. Conserver les journaux pour l'analyse. |
 | Boutons grisés | Ce n'est pas le tour local, une synchronisation manque, le pair est spectateur ou la partie est terminée. |
-| Une IP distante ne répond pas sous WSL2 | Utiliser TCP et le nom ou l'adresse « Votre PC » du menu de l'autre PC, et accepter la demande de Windows (voir 4.5). Tester d'abord `127.0.0.1`. |
+| Une IP distante ne répond pas sous WSL2 | Utiliser le nom ou l'adresse « Votre PC » du menu de l'autre PC, et accepter la demande de Windows (voir 4.5). Tester d'abord `127.0.0.1`. |
 | Pas de handshake TCP dans Wireshark | Démarrer la capture avant les instances et sélectionner la bonne interface. |
 | Ancien exécutable encore présent | Lancer `make mproper` à la racine ; les répertoires cachés sont exclus du nettoyage. |
 
 ## 19. Modifications récentes et état du projet
 
-### Modifications du 25 décembre 2026
+### Modifications des 25 et 26 décembre 2026
 
 Problème de départ : deux PC sous Windows avec WSL 2 ne pouvaient pas jouer ensemble. WSL 2 est isolé derrière Windows (NAT) : l'autre PC ne pouvait pas joindre le jeu, et une connexion relayée par Windows était refusée, car son adresse source n'était pas celle du pair.
 
@@ -1143,8 +1149,9 @@ Problème de départ : deux PC sous Windows avec WSL 2 ne pouvaient pas jouer en
 | Détection de Linux natif, WSL 1 ou WSL 2 et du mode réseau | `P2P/environnement.c`, `P2P/environnement.h` |
 | En TCP sous WSL 2 NAT, acceptation des connexions relayées par Windows | `P2P/tcp.c`, `P2P/p2p.c`, `P2P/transport.c`, `P2P/transport.h` |
 | Ouverture automatique du port dans Windows, après accord de l'utilisateur | `windows/ouvrir_reseau.ps1`, `main.c` |
-| Système détecté, nom et adresse du PC affichés dans le menu ; avertissement UDP | `IHM/ihm.c`, `main.c` |
+| Système détecté, nom et adresse du PC affichés dans le menu | `IHM/ihm.c`, `main.c` |
 | Nom de PC accepté à la place de l'IP, résolu à chaque lancement | `P2P/config.c` |
+| Relais UDP entre WSL 2 NAT et le réseau local (26 décembre) | `windows/relais_udp.ps1`, `P2P/udp.c`, `P2P/transport.c`, `P2P/environnement.c` |
 | Tests de la détection et de la saisie des pairs | `tests/test_environnement.c` |
 | README : conformité, protocole de validation, remplacement de trois commandes `make` qui n'existaient pas | `README.md` |
 

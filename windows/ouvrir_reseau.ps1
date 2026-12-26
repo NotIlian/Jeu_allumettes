@@ -3,11 +3,13 @@ Rend le jeu, lance dans WSL, joignable depuis un autre PC du reseau local.
 Le jeu l'appelle lui-meme avec -Auto. Inutile sous Linux natif.
 A la main, l'executer dans PowerShell administrateur :
 
-  .\ouvrir_reseau.ps1                          ouvre le port TCP 5000
+  .\ouvrir_reseau.ps1                          ouvre le port 5000 (TCP et UDP)
   .\ouvrir_reseau.ps1 -Autre 192.168.1.20      autorise seulement ce PC (ou IP1,IP2)
   .\ouvrir_reseau.ps1 -Supprimer               retire la configuration
   .\ouvrir_reseau.ps1 -WhatIf                  affiche sans rien modifier
   .\ouvrir_reseau.ps1 -Auto                    configure si besoin, en demandant l'accord de Windows
+  .\ouvrir_reseau.ps1 -SansDemande             verifie seulement, sans demander l'accord
+  .\ouvrir_reseau.ps1 -Auto -Relais IP:PORT    puis relaie UDP avec ces pairs (WSL 2 NAT)
   .\ouvrir_reseau.ps1 -Adresse                 affiche seulement l'adresse et le nom de ce PC
 
 L'adresse du PC peut changer librement. A relancer seulement si celle de WSL change.
@@ -19,13 +21,15 @@ param(
     [string]$Distribution,
     [switch]$Supprimer,
     [switch]$Auto,
+    [switch]$SansDemande,
+    [string]$Relais,
     [switch]$Adresse
 )
 $ErrorActionPreference = 'Stop'
 $Autre = @($Autre -split ',')  # -File transmet "IP1,IP2" en un seul texte
 $identite = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 $admin = $identite.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-if (-not $admin -and -not $WhatIfPreference -and -not $Auto -and -not $Adresse) { throw 'Relancez ce script dans PowerShell en tant qu''administrateur.' }
+if (-not $admin -and -not $WhatIfPreference -and -not $Auto -and -not $SansDemande -and -not $Adresse) { throw 'Relancez ce script dans PowerShell en tant qu''administrateur.' }
 
 $regle = "Jeu allumettes $Port"
 $reglePing = 'Autoriser ping reseau local'  # conservee par -Supprimer : elle peut servir a autre chose
@@ -73,7 +77,6 @@ Write-Output "Mode reseau WSL : $mode"
 $protocoles = @('TCP','UDP')
 $ipWsl = $null
 if ($mode -eq 'nat') {
-    $protocoles = @('TCP')  # portproxy ne relaie pas UDP
     $routeWsl = "$(wsl @cible -e ip -4 route get 1.1.1.1)"
     if ($routeWsl -notmatch '\bsrc (\d+\.\d+\.\d+\.\d+)') { throw 'Adresse IPv4 de WSL introuvable.' }
     $ipWsl = $Matches[1]
@@ -111,8 +114,12 @@ function Test-ConfigJeu {
     }
     return $true
 }
-if ($Auto) {
-    if (Test-ConfigJeu) { Write-Output 'Windows est deja configure pour le jeu.'; return }
+function Start-Relais {
+    if ($Relais -and $ipWsl) { & "$PSScriptRoot\relais_udp.ps1" -Port $Port -IpWsl $ipWsl -Pairs $Relais }
+}
+if ($Auto -or $SansDemande) {
+    if (Test-ConfigJeu) { Write-Output 'Windows est deja configure pour le jeu.'; Start-Relais; return }
+    if ($SansDemande) { Write-Output "Windows n'est pas configure : lancez ouvrir_reseau.ps1 -Port $Port en administrateur."; exit 1 }
     # Start-Process ignore -WhatIf dans PowerShell 5.1 : le verifier ici.
     if (-not $PSCmdlet.ShouldProcess("port $Port depuis $Autre", 'Configurer Windows')) { return }
     Write-Output 'Windows va demander votre accord pour ouvrir le port du jeu : cliquez sur Oui.'
@@ -120,7 +127,7 @@ if ($Auto) {
     if ($Distribution) { $arguments += " -Distribution `"$Distribution`"" }
     try { Start-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList $arguments }
     catch { Write-Output 'Accord refuse : l''autre PC ne pourra pas se connecter.'; exit 1 }
-    if (Test-ConfigJeu) { Write-Output 'Windows est configure : l''autre PC peut se connecter.'; return }
+    if (Test-ConfigJeu) { Write-Output 'Windows est configure : l''autre PC peut se connecter.'; Start-Relais; return }
     Write-Output 'La configuration de Windows a echoue. Lancez ouvrir_reseau.ps1 en administrateur pour voir l''erreur.'; exit 1
 }
 

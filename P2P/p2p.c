@@ -24,8 +24,9 @@ static void recevoir(void *ctx,const char *s,uint32_t ip,unsigned port) {
     if(!message_lire(s,&m)) { refuser(p,"format",0); return; }
     if(strcmp(m.session,p->config.session) || m.id==p->config.id || m.id>p->config.total) return;
     const struct sockaddr_in *a=&p->transport.adresses[m.id-1];
-    /* Sous WSL 2 NAT, Windows relaie les connexions TCP : l'IP d'origine est perdue. */
-    int relaye=p->transport.relais && ip==p->transport.relais;
+    /* Sous WSL 2 NAT, Windows relaie les connexions TCP : l'IP d'origine est perdue.
+       Le relais UDP, lui, transmet la vraie source, controlee normalement. */
+    int relaye=p->config.mode==MODE_TCP && p->transport.relais && ip==p->transport.relais;
     if((ip!=a->sin_addr.s_addr && !relaye) || (p->config.mode==MODE_UDP && port!=(unsigned)p->config.pairs[m.id-1].port)) { refuser(p,"adresse source",m.id); return; }
     if(m.joueurs!=p->config.joueurs || m.total!=p->config.total || m.initial!=p->config.nombre) { arret(p,"Configuration differente",m.id); return; }
     if(m.type==MSG_ERREUR) { arret(p,"Erreur signalee par un pair",m.id); return; }

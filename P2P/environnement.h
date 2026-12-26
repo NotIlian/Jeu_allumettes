@@ -15,8 +15,10 @@ const Environnement *environnement(void);
 const char *adresse_locale(void);
 /* Sous WSL, ouvre le port dans Windows en arriere-plan si ce n'est pas deja fait.
    Tout le reseau local est autorise, car l'IP des autres PC peut changer.
+   pairs_udp : "IP:PORT,IP:PORT" pour lancer aussi le relais UDP (WSL 2 NAT), sinon "".
+   demander=0 : ne jamais afficher la demande d'accord de Windows.
    Renvoie 0 en cas d'echec du lancement. */
-int preparer_windows(int port);
+int preparer_windows(int port,const char *pairs_udp,int demander);
 /* Fonctions pures, separees pour etre testees sans changer de machine. */
 Systeme systeme_depuis_noyau(const char *osrelease,int variable_wsl);
 int distribution_depuis_ligne(const char *ligne,char *nom,unsigned taille);

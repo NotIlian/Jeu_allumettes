@@ -42,15 +42,17 @@ static void aide(const char *nom) {
 }
 /* Si un pair est sur un autre ordinateur, ouvre le port sous WSL (sauf en test sans fenetre). */
 static void preparer_reseau(const Config *c,int headless) {
-    const Environnement *e=environnement(); int distant=0;
+    const Environnement *e=environnement(); int distant=0; char relais[MAX_PAIRS*24]="";
     fprintf(stderr,"Systeme : %s\n",e->libelle);
     for(int k=0;k<MAX_PAIRS;k++) if(c->pairs[k].id) {
         fprintf(stderr,"Pair %d : %s:%d\n",c->pairs[k].id,c->pairs[k].ip,c->pairs[k].port);
-        if(strncmp(c->pairs[k].ip,"127.",4)) distant=1;
+        if(!strncmp(c->pairs[k].ip,"127.",4)) continue;
+        distant=1; size_t n=strlen(relais);
+        if(e->nat && c->mode==MODE_UDP) snprintf(relais+n,sizeof relais-n,"%s%s:%d",n?",":"",c->pairs[k].ip,c->pairs[k].port);
     }
     if(e->systeme==SYS_LINUX || !distant) return;
-    if(e->nat && c->mode==MODE_UDP) { fprintf(stderr,"Attention : UDP entre deux PC ne fonctionne pas avec WSL 2 en NAT. Utilisez TCP.\n"); return; }
-    if(headless || !preparer_windows(c->port)) fprintf(stderr,"WSL : executez une fois windows/ouvrir_reseau.ps1 -Port %d dans PowerShell administrateur.\n",c->port);
+    /* Sans fenetre, ne rien demander a l'utilisateur ; seul le relais UDP est alors lance. */
+    if((headless && !relais[0]) || !preparer_windows(c->port,relais,!headless)) fprintf(stderr,"WSL : executez une fois windows/ouvrir_reseau.ps1 -Port %d dans PowerShell administrateur.\n",c->port);
 }
 static int lire_args(int argc,char **argv,Config *c,int *headless) {
     int total=0; config_defaut(c);

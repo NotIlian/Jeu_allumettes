@@ -11,7 +11,7 @@ int nonbloquant(int fd) { int flags=fcntl(fd,F_GETFL); return flags>=0 && fcntl(
 int socket_nonbloquante(int type) { int fd=socket(AF_INET,type,0); if(fd>=0 && !nonbloquant(fd)) { close(fd); return -1; } return fd; }
 int transport_ouvrir(Transport *t,const Config *c) {
     memset(t,0,sizeof *t); t->config=*c; t->fd=-1;
-    if(c->mode==MODE_TCP) t->relais=environnement()->passerelle;
+    t->relais=environnement()->passerelle;
     for(int k=0;k<MAX_PAIRS;k++) { t->sorties[k].fd=-1; t->adresses[k].sin_family=AF_INET; t->adresses[k].sin_port=htons(c->pairs[k].port); inet_pton(AF_INET,c->pairs[k].ip,&t->adresses[k].sin_addr); }
     for(int k=0;k<ENTRANTS_MAX;k++) t->entrees[k].fd=-1;
     t->fd=socket_nonbloquante(c->mode==MODE_TCP?SOCK_STREAM:SOCK_DGRAM);
@@ -22,7 +22,7 @@ int transport_ouvrir(Transport *t,const Config *c) {
     return 1;
 }
 void transport_fermer(Transport *t) {
-    if(t->fd>=0) close(t->fd);
+    if(t->fd>=0) { if(t->config.mode==MODE_UDP) udp_fermer(t); close(t->fd); }
     t->fd=-1;
     for(int k=0;k<MAX_PAIRS;k++) { if(t->sorties[k].fd>=0) close(t->sorties[k].fd); t->sorties[k].fd=-1; }
     for(int k=0;k<ENTRANTS_MAX;k++) { if(t->entrees[k].fd>=0) close(t->entrees[k].fd); t->entrees[k].fd=-1; }

@@ -49,7 +49,7 @@ Ce projet s'inscrit dans le cadre du [sujet de réseaux 2026–2027](PROJET-RES-
 | Deux pairs en UDP sous Linux | `P2P/udp.c` | Fait | Étapes 1 et 3 |
 | Plusieurs pairs à la fois | Jusqu'à 8 pairs, joueurs et spectateurs | Fait | Étapes 1 et 5 |
 | Code `.c` et Makefile | Présents dans le dépôt | Fait | Étape 1 |
-| Traces capturées et analysées avec Wireshark | Un match TCP réel est capturé ; il manque la capture UDP et l'analyse | **À compléter** | Étape 6 |
+| Traces capturées et analysées avec Wireshark | Matchs réels entre deux PC capturés en TCP et en UDP ; l'analyse est à compléter dans le rapport | **À compléter** | Étape 6 |
 | Rapport | Le README fournit la matière, le rapport n'est pas écrit | **À faire** | — |
 | Deux exploitations tirées des traces | Scénarios en section 17, à relier aux traces réelles | **À compléter** | Étape 6 |
 | Fichier nommé `Readme.txt` | Seul `README.md` existe | **À faire** | Avant le rendu Moodle |
@@ -238,7 +238,7 @@ Adapter le sous-réseau. Ne pas ouvrir les ports vers Internet.
 - **TCP** : Windows relaie les connexions entrantes et masque leur IP d'origine ; le jeu accepte donc aussi l'adresse de Windows vue de WSL. Le contrôle de l'IP source repose alors sur le pare-feu Windows.
 - **UDP** : Windows ne sait pas rediriger UDP. Le jeu lance donc un petit relais, `windows/relais_udp.ps1`, dans les deux sens. Il ne transmet que les datagrammes échangés avec les pairs saisis, sans modifier les messages, et indique au jeu l'IP et le port d'origine, qui restent contrôlés. Il s'arrête avec le jeu. Sur le réseau, les datagrammes ont donc la même forme que sous Linux natif.
 
- Sous Windows 11 22H2 ou plus récent, le mode `mirrored` évite ce relais. Un match TCP complet entre deux PC sous WSL 2 a été réussi le 25/12/2026 ; le match UDP entre deux PC reste à essayer.
+ Sous Windows 11 22H2 ou plus récent, le mode `mirrored` évite ce relais. Un match TCP complet entre deux PC sous WSL 2 a été réussi le 25/12/2026, puis deux en UDP le 26/12/2026.
 
 ### 4.6. Trois joueurs et un spectateur
 
@@ -1042,8 +1042,8 @@ Arrêter chaque capture avec Ctrl+C et l'ouvrir dans Wireshark. Relever au minim
 | 1 | Réussie le 25/12/2026 sous WSL 2 (Ubuntu 24.04), sans `make mproper` |
 | 2, 3 et 4 | Réussies le 25/12/2026 en TCP et en UDP, commandes envoyées par un script |
 | 5 | Réussie par le test automatique (3 joueurs et 1 spectateur) ; à refaire à la main |
-| 6 | Commencée : match TCP entre deux PC capturé le 25/12/2026 ; capture UDP et analyse à réaliser |
-| 7 | Réussie le 25/12/2026 en TCP entre deux PC sous WSL 2 : 4 coups, victoire de J2, même `hash` final `ce82506a` des deux côtés ; UDP à essayer |
+| 6 | Captures réalisées : `TCP_match_fonctionner.pcapng` (25/12/2026) et `UDP_match_fonctionner.pcapng` (26/12/2026) ; analyse à compléter |
+| 7 | Réussie le 25/12/2026 en TCP entre deux PC sous WSL 2 : 4 coups, victoire de J2, même `hash` final `ce82506a` des deux côtés. Réussie le 26/12/2026 en UDP : deux parties complètes, `hash` finaux `ce82506a` (J2 gagne) et `b2703986` (J1 gagne) |
 
 ## 16. Analyse avec Wireshark
 
@@ -1177,9 +1177,9 @@ Ces références sont celles citées dans le sujet. Le code regroupe les rôles 
 - [x] Validation des coups et comparaison des états
 - [x] Tests unitaires et tests réseau sur loopback
 - [x] Documentation d'utilisation et description du code
-- [x] Match TCP entre deux ordinateurs physiques
+- [x] Matchs TCP et UDP entre deux ordinateurs physiques
 - [x] Capture Wireshark TCP
-- [ ] Capture Wireshark UDP
+- [x] Capture Wireshark UDP
 - [ ] Analyse des traces et rapport final pour Moodle
 
 Pour le dépôt GitHub, ce `README.md` constitue la documentation unique. Le sujet demande toutefois un fichier `Readme.txt` pour le rendu Moodle : si cette exigence de nommage est stricte, fournir lors du rendu une version texte issue de cette même documentation, sans maintenir deux README divergents dans le dépôt.
